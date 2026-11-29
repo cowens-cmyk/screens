@@ -47,5 +47,23 @@ import Testing
 
     @Test func artFilesComeWithTheApp() {
         #expect(HopeChurchTheme.artFiles.count == 4)
+        #expect(HopeChurchTheme.isCurrentArt("Hope-Wall-Background-2"))
+        #expect(HopeChurchTheme.isCurrentArt("Hope-Wall-Background-2.jpg"))
+        #expect(!HopeChurchTheme.isCurrentArt("Hope-Wall-Background"))
+    }
+
+    /// A theme made with older art takes new art in place: same id and
+    /// designs, every picture swapped.
+    @Test func newArtReplacesTheOldInPlace() {
+        let theme = HopeChurchTheme.make(art, id: "hope")
+        #expect(HopeChurchTheme.art(in: theme) == art)
+        let fresh = HopeChurchTheme.Art(wallBackground: "wall2", sideTVBackground: "tv2", scriptureBar: "bar-s2", pointBar: "bar-p2")
+        let swapped = HopeChurchTheme.replacingArt(in: theme, with: fresh)
+        #expect(swapped.id == "hope")
+        #expect(swapped.slides?.map(\.id) == theme.slides?.map(\.id))
+        #expect(HopeChurchTheme.art(in: swapped) == fresh)
+        let old: Set<String> = ["wall", "tv", "bar-s", "bar-p"]
+        let used = (swapped.slides ?? []).flatMap(\.objects).compactMap { $0.fill?.mediaId }
+        #expect(!used.contains { old.contains($0) })
     }
 }
