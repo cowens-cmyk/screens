@@ -29,11 +29,56 @@ public enum HopeChurchTheme {
         }
     }
 
-    /// The art's file names, in the order of `Art`'s fields.
+    /// The art's file names, in the order of `Art`'s fields. A new look
+    /// gets new names, so a theme made with older art can tell (`art(in:)`
+    /// against these) and take the new art in place.
     public static let artFiles = [
-        "Hope-Wall-Background.jpg", "Hope-Side-TV-Background.jpg",
-        "Hope-Scripture-Lower-Third.png", "Hope-Point-Lower-Third.png",
+        "Hope-Wall-Background-2.jpg", "Hope-Side-TV-Background-2.jpg",
+        "Hope-Scripture-Lower-Third-2.png", "Hope-Point-Lower-Third-2.png",
     ]
+
+    /// Whether a media name is one of the current art files (with or
+    /// without its extension).
+    public static func isCurrentArt(_ mediaName: String) -> Bool {
+        artFiles.contains { $0 == mediaName || ($0 as NSString).deletingPathExtension == mediaName }
+    }
+
+    /// The art a Hope Church theme draws: the room's and side TVs'
+    /// backgrounds and the two lower-third bars, read from its designs.
+    public static func art(in theme: Theme) -> Art {
+        let slides = theme.slides ?? []
+        func media(_ design: Slide?) -> String? {
+            design?.objects.first { $0.fill?.fillKind == .media }?.fill?.mediaId
+        }
+        let S = SermonSeriesTheme.self
+        return Art(
+            wallBackground: media(slides.first { $0.name == S.pointCategory && $0.folder == nil }),
+            sideTVBackground: media(SermonSideTVs.design(for: S.pointCategory, in: theme)),
+            scriptureBar: media(slides.first { $0.name == "\(S.scriptureCategory) (Lower Third)" }),
+            pointBar: media(slides.first { $0.name == "\(S.pointCategory) (Lower Third)" }))
+    }
+
+    /// The theme with its art swapped for new art, everything else (its id,
+    /// its designs, any edits to them) kept.
+    public static func replacingArt(in theme: Theme, with art: Art) -> Theme {
+        let old = self.art(in: theme)
+        var swap: [String: String] = [:]
+        for (from, to) in [(old.wallBackground, art.wallBackground), (old.sideTVBackground, art.sideTVBackground),
+                           (old.scriptureBar, art.scriptureBar), (old.pointBar, art.pointBar)] {
+            if let from, let to { swap[from] = to }
+        }
+        var result = theme
+        result.slides = theme.slides?.map { slide in
+            var slide = slide
+            slide.objects = slide.objects.map { object in
+                var object = object
+                if let id = object.fill?.mediaId, let to = swap[id] { object.fill?.mediaId = to }
+                return object
+            }
+            return slide
+        }
+        return result
+    }
 
     // The brand: white words, sky eyebrows, Gotham.
     static let white = "#FFFFFFFF"

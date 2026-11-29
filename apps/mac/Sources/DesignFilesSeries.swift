@@ -104,12 +104,29 @@ enum DesignFilesSeries {
 
     /// The Hope Church message theme (HopeChurchTheme), from the art that
     /// comes with Screens. Made once: asked again, the one in the library
-    /// is used.
+    /// is used, taking this version's art in place when it was made with
+    /// older art (so messages using it keep it).
     static func hopeChurch(model: AppModel) async throws -> String {
         if let entry = model.entries(of: .theme).first(where: { $0.name == HopeChurchTheme.name }) {
             await model.themesFilled([entry.id])
-            if let theme = model.theme(entry.id), HopeChurchTheme.isHope(theme) { return entry.id }
+            if let theme = model.theme(entry.id), HopeChurchTheme.isHope(theme) {
+                let wall = HopeChurchTheme.art(in: theme).wallBackground.flatMap { model.media($0) }
+                if let wall, HopeChurchTheme.isCurrentArt(wall.name) || HopeChurchTheme.isCurrentArt(wall.fileName) {
+                    return entry.id
+                }
+                let art = try await importHopeArt(model: model)
+                model.updateTheme(entry.id) { $0 = HopeChurchTheme.replacingArt(in: $0, with: art) }
+                DiagnosticsStore.shared.note("series.hopeChurch", detail: "new art \(entry.id)")
+                return entry.id
+            }
         }
+        let theme = HopeChurchTheme.make(try await importHopeArt(model: model))
+        _ = try await model.createInDrive(theme).value
+        DiagnosticsStore.shared.note("series.hopeChurch", detail: theme.id)
+        return theme.id
+    }
+
+    private static func importHopeArt(model: AppModel) async throws -> HopeChurchTheme.Art {
         let urls = HopeChurchTheme.artFiles.compactMap { file in
             Bundle.main.url(forResource: (file as NSString).deletingPathExtension, withExtension: (file as NSString).pathExtension)
         }
@@ -119,11 +136,7 @@ enum DesignFilesSeries {
             guard let id = await model.importFiles([url]).first else { throw MissingArt() }
             ids.append(id)
         }
-        let theme = HopeChurchTheme.make(HopeChurchTheme.Art(
-            wallBackground: ids[0], sideTVBackground: ids[1], scriptureBar: ids[2], pointBar: ids[3]))
-        _ = try await model.createInDrive(theme).value
-        DiagnosticsStore.shared.note("series.hopeChurch", detail: theme.id)
-        return theme.id
+        return HopeChurchTheme.Art(wallBackground: ids[0], sideTVBackground: ids[1], scriptureBar: ids[2], pointBar: ids[3])
     }
 
     struct MissingArt: LocalizedError {

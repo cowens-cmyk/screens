@@ -23,8 +23,8 @@ final class HopeThemeRenderRun: XCTestCase {
             CTFontManagerRegisterFontsForURL(font as CFURL, .process, nil)
         }
         let pictures = [
-            "wall": "art/Hope-Wall-Background.jpg", "tv": "art/Hope-Side-TV-Background.jpg",
-            "bar-s": "art/Hope-Scripture-Lower-Third.png", "bar-p": "art/Hope-Point-Lower-Third.png",
+            "wall": "art/Hope-Wall-Background-2.jpg", "tv": "art/Hope-Side-TV-Background-2.jpg",
+            "bar-s": "art/Hope-Scripture-Lower-Third-2.png", "bar-p": "art/Hope-Point-Lower-Third-2.png",
         ]
         let theme = HopeChurchTheme.make(HopeChurchTheme.Art(
             wallBackground: "wall", sideTVBackground: "tv", scriptureBar: "bar-s", pointBar: "bar-p"), id: "hope")
