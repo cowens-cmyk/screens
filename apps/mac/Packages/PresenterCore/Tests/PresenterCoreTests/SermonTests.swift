@@ -32,7 +32,8 @@ import Testing
     let theme = SermonSeriesTheme.make(SermonSeriesStyle(name: "God's Promise", backgroundMediaID: "bg", lowerThirdMediaID: "bar"))
     let slides = theme.slides ?? []
     #expect(theme.isSermonSeries == true)
-    #expect(slides.count == 9, "five full-screen designs and four lower thirds")
+    #expect(slides.filter { !SermonSideTVs.isSideTVs($0) }.count == 9, "five full-screen designs and four lower thirds")
+    #expect(SermonSideTVs.missing(in: theme) == nil)
     for category in [SermonSeriesTheme.pointCategory, SermonSeriesTheme.scriptureCategory,
                      SermonSeriesTheme.pointScriptureCategory, SermonSeriesTheme.worshipCategory] {
         let tie = theme.streamDesigns?.first { $0.category == category }
@@ -90,7 +91,7 @@ private func legacySeries() -> Theme {
     let upgraded = try #require(SermonSeriesTheme.upgraded(old))
     let slides = upgraded.slides ?? []
     #expect(upgraded.isSermonSeries == true)
-    #expect(slides.count == 9)
+    #expect(slides.filter { !SermonSideTVs.isSideTVs($0) }.count == 9)
     #expect(Array(slides.prefix(6)) == old.slides, "existing designs untouched")
 
     let title = try #require(slides.first { $0.name == SermonSeriesTheme.titleCategory })
@@ -129,7 +130,7 @@ private func legacySeries() -> Theme {
     bare.streamDesigns = nil
     bare.isSermonSeries = true
     let upgraded = SermonSeriesTheme.upgraded(bare)
-    #expect(upgraded?.slides?.count == 5)
+    #expect(upgraded?.slides?.filter { !SermonSideTVs.isSideTVs($0) }.count == 5)
     #expect(upgraded?.streamDesigns?.map(\.category) == ["Title"])
 }
 
@@ -144,7 +145,7 @@ private func legacySeries() -> Theme {
     }
     #expect(try library.upgradeSermonSeriesThemes() == 1)
     let stored = try library.open(Theme.self, id: old.id).value
-    #expect(stored.isSermonSeries == true && stored.slides?.count == 9)
+    #expect(stored.isSermonSeries == true && stored.slides?.filter { !SermonSideTVs.isSideTVs($0) }.count == 9)
     for theme in BasicTemplates.themes() {
         let kept = try library.open(Theme.self, id: theme.id).value
         #expect(kept.isSermonSeries == nil && kept.slides?.map(\.id) == theme.slides?.map(\.id))

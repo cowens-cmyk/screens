@@ -2270,6 +2270,15 @@ final class ServiceControls {
         if let picture = sideTVsPictureID {
             variants[SideScreenLyrics.variantKey] = SideTVsPicture.scene(
                 replacingSlideOf: base, mediaID: picture, imageSize: pixelSize(picture))
+        } else if setup.sideTVsOn, let sideDesign = sideTVsDesign() {
+            // A sermon slide on a series theme: the theme's side TVs version
+            // of its design (the same words larger and centered on the same
+            // background), as the livestream draws its lower third.
+            variants[SideScreenLyrics.variantKey] = state.scene(
+                alertVisible: audienceAlertVisible, linkedText: render.confidenceInfo,
+                slideThemeOverride: sideDesign, at: now)
+                .applyingMediaEffects { appModel.mediaSceneEffects(id: $0) }
+                .framingMedia { appModel.mediaPixelSize(id: $0) }
         } else if setup.sideTVsOn {
             variants[SideScreenLyrics.variantKey] = SideScreenLyrics.scene(
                 base, presentation: state.liveSlide?.presentation, scale: setup.sideTVsLyricScale,
@@ -2295,6 +2304,15 @@ final class ServiceControls {
 
     /// The live slide's side TVs picture while the side TVs show it.
     private var sideTVsPictureID: String?
+
+    /// The live slide's theme cut down to its design's side TVs version,
+    /// when the theme has one (series themes do; SermonSideTVs).
+    private func sideTVsDesign() -> Theme? {
+        guard let live = state.liveSlide, let theme = live.theme,
+              let design = SlideSceneBuilder.themeSlide(for: live.slide, theme: theme)
+        else { return nil }
+        return SermonSideTVs.scoped(theme, category: design.name)
+    }
 
     func setSlideThemeOverrides(_ overrides: [String: Theme], images: [String: String] = [:]) {
         guard overrides != slideThemeOverrides || images != slideImageOverrides else { return }

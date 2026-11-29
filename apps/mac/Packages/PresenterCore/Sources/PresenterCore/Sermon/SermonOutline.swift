@@ -32,13 +32,17 @@ public struct SermonOutline: Codable, Equatable, Sendable {
         /// empty for a plain point. For the title, the line beneath it
         /// (series name, speaker), which the schema has no other field for.
         public var reference: String
+        /// The small line over a point on a design-system series ("POINT 1");
+        /// typed in Screens, not part of Claude's reading.
+        public var label: String = ""
 
         enum CodingKeys: String, CodingKey { case kind, text, reference }
 
-        public init(kind: Kind, text: String, reference: String = "") {
+        public init(kind: Kind, text: String, reference: String = "", label: String = "") {
             self.kind = kind
             self.text = text
             self.reference = reference
+            self.label = label
         }
     }
 

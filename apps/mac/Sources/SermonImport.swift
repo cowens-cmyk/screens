@@ -397,7 +397,9 @@ enum SermonSlides {
                 slides.append(slide(SermonSeriesTheme.titleCategory, name: item.text,
                                     [("Title", item.text), ("Subtitle", item.reference)]))
             case .point:
-                slides.append(slide(SermonSeriesTheme.pointCategory, name: item.text, [("Point", item.text)]))
+                let label = item.label.trimmingCharacters(in: .whitespaces)
+                slides.append(slide(SermonSeriesTheme.pointCategory, name: item.text,
+                                    (label.isEmpty ? [] : [(SermonDesignSystemTheme.labelText, label)]) + [("Point", item.text)]))
             case .scripture:
                 let reference = item.reference.isEmpty ? item.text : item.reference
                 if let passage = await passage(reference) {

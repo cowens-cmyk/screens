@@ -30,6 +30,8 @@ struct SermonSeriesSheet: View {
     @State private var copied = false
     @State private var creating = false
     @State private var error: String?
+    @State private var buildingFromFiles = false
+    @State private var buildingHope = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -45,6 +47,11 @@ struct SermonSeriesSheet: View {
         .padding(16)
         .frame(width: fromName ? 540 : 780)
         .dropDestination(for: URL.self) { urls, _ in
+            // A design system's files: built straight from them.
+            if DesignFilesSeries.looksLikeDesignFiles(urls) {
+                Task { await createFromFiles(urls) }
+                return true
+            }
             guard PhotoSeries.accepts(urls) else { return false }
             fromName = false
             files = urls
@@ -58,6 +65,17 @@ struct SermonSeriesSheet: View {
     /// Other ways in, kept out of the way of the drop.
     private var alternatives: some View {
         HStack(spacing: 14) {
+            Button(buildingFromFiles ? "Building…" : "From Design Files…") {
+                let picked = DesignFilesSeries.choose()
+                if !picked.isEmpty { Task { await createFromFiles(picked) } }
+            }
+            .buttonStyle(.link)
+            .disabled(buildingFromFiles)
+            .help("A background and lower third for each slide type, plus the series fonts: every message slide three ways (LED wall, livestream, side TVs).")
+            Button(buildingHope ? "Adding…" : "Hope Church Theme") { Task { await useHopeChurch() } }
+                .buttonStyle(.link)
+                .disabled(buildingHope)
+                .help("The everyday Hope Church look for a standalone message: brand blues, logo and Gotham, every slide three ways (LED wall, livestream, side TVs).")
             Button("No Art Yet? Design from the Name…") { fromName = true }
                 .buttonStyle(.link)
             Button(copied ? "Prompt Copied" : "Copy Claude Design Prompt") {
@@ -102,6 +120,37 @@ struct SermonSeriesSheet: View {
         }
         onCreated(themeID)
         dismiss()
+    }
+
+    /// From Design Files…: named from the field, else the first folder.
+    private func createFromFiles(_ picked: [URL]) async {
+        buildingFromFiles = true
+        defer { buildingFromFiles = false }
+        let typed = name.trimmingCharacters(in: .whitespaces)
+        let named = typed.isEmpty ? (picked.first?.deletingPathExtension().lastPathComponent ?? "New Series") : typed
+        do {
+            finish(try await DesignFilesSeries.create(from: picked, name: named, model: model))
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "Couldn't build the series from those files."
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+        }
+    }
+
+    /// Hope Church Theme: the standing one when it's in the library, else
+    /// made from the art Screens carries.
+    private func useHopeChurch() async {
+        buildingHope = true
+        defer { buildingHope = false }
+        do {
+            finish(try await DesignFilesSeries.hopeChurch(model: model))
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "Couldn't add the Hope Church theme."
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+        }
     }
 
     private func create() async {

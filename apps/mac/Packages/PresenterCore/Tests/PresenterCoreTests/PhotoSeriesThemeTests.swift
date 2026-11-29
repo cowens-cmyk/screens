@@ -203,7 +203,7 @@ private func input(_ analysis: ArtAnalysis, blurred: Bool = false) -> PhotoSerie
     let theme = PhotoSeriesTheme.make(input(try ArtAnalysis.decode(analysisJSON), blurred: true))
     let slides = theme.slides ?? []
     #expect(theme.isSermonSeries == true && theme.name == "Rooted")
-    #expect(slides.count == 9, "five full-screen designs and four lower thirds")
+    #expect(slides.filter { !SermonSideTVs.isSideTVs($0) }.count == 9, "five full-screen designs and four lower thirds")
     #expect(SermonSeriesTheme.isSeries(theme))
     for category in [SermonSeriesTheme.pointCategory, SermonSeriesTheme.scriptureCategory,
                      SermonSeriesTheme.pointScriptureCategory, SermonSeriesTheme.worshipCategory] {

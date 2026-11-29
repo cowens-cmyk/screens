@@ -132,12 +132,13 @@ public enum SermonSeriesTheme {
 
         let ties = [(pointCategory, pointLower), (scriptureCategory, scriptureLower),
                     (pointScriptureCategory, pointScriptureLower), (worshipCategory, worshipLower)]
+        let sideTVs = [point, scripture, pointScripture, title].map(SermonSideTVs.derived(from:))
         return Theme(
             id: id, name: style.name, fontFamily: style.font, fontSize: 72, textColorHex: style.textColor,
             backgroundColorHex: "#000000FF",
             // Point stays first: it's the design a slide with no category falls back to.
             slides: [point, scripture, pointScripture, title, worship,
-                     pointLower, scriptureLower, pointScriptureLower, worshipLower],
+                     pointLower, scriptureLower, pointScriptureLower, worshipLower] + sideTVs,
             streamDesigns: [titleRoute]
                 + ties.map { StreamDesign(category: $0.0, mode: .design, themeId: id, slideId: $0.1.id) },
             isSermonSeries: true)
@@ -188,6 +189,9 @@ public enum SermonSeriesTheme {
             worshipLower = made
         }
         result.slides = slides
+        // Side TVs versions of the message designs, for a series made
+        // before the side TVs had their own.
+        if let added = SermonSideTVs.missing(in: result) { result.slides = slides + added }
 
         var routes = theme.streamDesigns ?? []
         func routed(_ category: String) -> Bool {
@@ -276,7 +280,7 @@ public enum SermonSeriesTheme {
     }
 
     static func fullScreen(_ slides: [Slide]) -> [Slide] {
-        slides.filter { !isLowerThird($0) }
+        slides.filter { !isLowerThird($0) && !SermonSideTVs.isSideTVs($0) }
     }
 
     private static func has(_ category: String, in slides: [Slide]) -> Bool {

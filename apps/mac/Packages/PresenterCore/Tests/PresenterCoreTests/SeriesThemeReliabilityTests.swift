@@ -186,7 +186,7 @@ private func expectReadable(_ theme: Theme, background: [SeriesColor], title: [S
                                   lowerThirdTextColor: "#FFFFFFFF", lowerThirdAccentColor: "#FFB21EFF")
     let theme = PhotoSeriesTheme.make(style, backgroundSamples: cream, barSamples: [])
     let designs = theme.slides ?? []
-    #expect(designs.count == 9)
+    #expect(designs.filter { !SermonSideTVs.isSideTVs($0) }.count == 9)
     for design in designs where !SermonSeriesTheme.isLowerThird(design) {
         #expect(design.objects.first?.fill?.mediaId == "bg", "\(design.name)")
         for text in design.objects where text.objectKind == .text {
@@ -210,7 +210,7 @@ private func expectReadable(_ theme: Theme, background: [SeriesColor], title: [S
 
     let navy = [hex("#14213D")]
     let theme = PhotoSeriesTheme.make(input(read.sanitized(installedFamilies: families), background: navy, title: navy))
-    #expect(theme.slides?.count == 9)
+    #expect(theme.slides?.filter { !SermonSideTVs.isSideTVs($0) }.count == 9)
     expectReadable(theme, background: navy, title: navy)
 }
 
