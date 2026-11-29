@@ -55,9 +55,13 @@ targets:
       - path: Sources
         excludes:
           - "Assistant/ScreensGuide.md"
+          - "HopeTheme/**"
       # The in-app Assistant's knowledge of Screens, loaded into its system
       # prompt at runtime.
       - path: Sources/Assistant/ScreensGuide.md
+        buildPhase: resources
+      # The Hope Church message theme's backgrounds and lower-third bars.
+      - path: Sources/HopeTheme
         buildPhase: resources
       - HelperShared
       - Assets.xcassets
@@ -144,7 +148,7 @@ targets:
         PRODUCT_NAME: "Screens"
         PRODUCT_BUNDLE_IDENTIFIER: com.example.mxuslides
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        MARKETING_VERSION: "0.45.21"
+        MARKETING_VERSION: "0.45.22"
         CURRENT_PROJECT_VERSION: "1"
         MXU_GIT_COMMIT: ""
         MTL_COMPILER_FLAGS: "-fcikernel"

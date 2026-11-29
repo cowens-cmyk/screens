@@ -11,12 +11,18 @@ struct AddSlideChoices {
     let blank: () -> Void
     /// Adds a Browser slide opening the site given.
     let browser: (String) -> Void
+    /// A point or verse on the message's series theme (Sermon Slide…);
+    /// nil where the presentation isn't a message.
+    var sermon: (() -> Void)? = nil
 }
 
 struct AddSlideMenuItems: View {
     let choices: AddSlideChoices
 
     var body: some View {
+        if let sermon = choices.sermon {
+            Button("Sermon Slide\u{2026}", systemImage: "text.book.closed", action: sermon)
+        }
         Button("Slide from Theme\u{2026}", systemImage: "paintpalette", action: choices.fromTheme)
         Button("From Media Library\u{2026}", systemImage: "photo.on.rectangle", action: choices.fromMedia)
         Button("Blank Slide", systemImage: "rectangle", action: choices.blank)

@@ -817,6 +817,7 @@ struct SlideGridBody: View {
     @State private var slideShowPresented = false
 
     @State private var newSlideTarget: NewSlideTarget?
+    @State private var sermonSlideTarget: NewSlideTarget?
 
     @State private var mediaSlideTarget: MediaSlideTarget?
 
@@ -950,6 +951,9 @@ struct SlideGridBody: View {
             ) { choice in
                 insertNewSlide(choice, after: target.after)
             }
+        }
+        .sheet(item: $sermonSlideTarget) { target in
+            AddSermonSlideSheet(model: model, presentationID: presentation.id, afterSlideID: target.after?.id)
         }
         .sheet(item: $mediaSlideTarget) { target in
             MediaSlidePickerSheet(model: model) { mediaIDs in
@@ -1294,6 +1298,12 @@ struct SlideGridBody: View {
             let anchor = route.anchor(in: contextID, selected: selectedOccurrences, count: slides.count)
             newSlideTarget = NewSlideTarget(after: anchor.map { slides[$0] } ?? presentation.slides.last)
         }
+    }
+
+    /// A message: a Sermon-type presentation, or one on a series theme.
+    private var isMessage: Bool {
+        presentation.category == PresentationTypes.sermon
+            || model.theme(presentation.themeId).map(SermonSeriesTheme.isSeries) == true
     }
 
     private func insertNewSlide(_ choice: NewSlideChoice, after anchor: Slide?) {
@@ -1749,7 +1759,8 @@ struct SlideGridBody: View {
                         presentationID: presentation.id, afterSlideID: slide.id, beforeIndex: index + 1)
                 },
                 blank: { insertNewSlide(.blank, after: slide) },
-                browser: { insertNewSlide(.browser(site: $0), after: slide) }
+                browser: { insertNewSlide(.browser(site: $0), after: slide) },
+                sermon: isMessage ? { sermonSlideTarget = NewSlideTarget(after: slide) } : nil
             ))
 
             .id(Self.tileAnchor(contextID: contextID, index: index))
@@ -2041,7 +2052,8 @@ struct SlideGridBody: View {
                         mediaSlideTarget = MediaSlideTarget(presentationID: presentation.id, afterSlideID: nil)
                     },
                     blank: { insertNewSlide(.blank, after: nil) },
-                    browser: { insertNewSlide(.browser(site: $0), after: nil) }
+                    browser: { insertNewSlide(.browser(site: $0), after: nil) },
+                    sermon: isMessage ? { sermonSlideTarget = NewSlideTarget(after: nil) } : nil
                 ),
                 dropText: { payload in
                     if let dragged = SlideBulkEdit.draggedSlide(in: payload) {
