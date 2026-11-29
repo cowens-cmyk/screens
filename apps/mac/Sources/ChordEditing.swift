@@ -35,6 +35,15 @@ extension AppModel {
         recordChordEdits(presentationID: presentationID) { $0.slideID == slideID && $0.line == line }
     }
 
+    /// A wordless line's chords (an Intro, Interlude, Vamp), in playing
+    /// order; a slide with no text gets a Lyrics box for them.
+    func writeChordOnlyLine(presentationID: String, slideID: String, line: Int, symbols: [String]) {
+        _ = updateSlide(presentationID: presentationID, slideID: slideID, undoLabel: "Edit Chords") { slide in
+            slide = ChordOnlyLine.setting(symbols, line: line, in: slide)
+        }
+        recordChordEdits(presentationID: presentationID) { $0.slideID == slideID && $0.line == line }
+    }
+
     /// Several lines' chords at once (Copy Chords From, Clear), then recorded.
     func writeChords(
         presentationID: String, undoLabel: String,
@@ -81,6 +90,9 @@ final class ChordSession {
         var line: Int
         var text: String
         var chords: [ChordPlacement]
+
+        /// No words on it: its chords are typed as a list, in order.
+        var wordless: Bool { ChordOnlyLine.isWordless(text) }
     }
 
     struct Spot: Hashable {
@@ -120,10 +132,19 @@ final class ChordSession {
         var rows: [Row] = []
         var slideNumber = 0
         for slide in presentation.slides {
-            guard let object = ChordEdits.lyricObject(of: slide) else { continue }
+            let section = slide.sectionId.flatMap { names[$0] }
+            guard let object = ChordEdits.lyricObject(of: slide) else {
+                // A slide with nothing on it (an Interlude, a Vamp): a
+                // wordless row, so it can be given chords.
+                slideNumber += 1
+                rows.append(Row(
+                    id: "\(slide.id)#0", slideID: slide.id, objectID: "", sectionID: slide.sectionId,
+                    header: [section, "Slide \(slideNumber)"].compactMap(\.self).joined(separator: " \u{00B7} "),
+                    line: 0, text: "", chords: []))
+                continue
+            }
             slideNumber += 1
             let byLine = Dictionary(grouping: object.chords ?? [], by: \.line)
-            let section = slide.sectionId.flatMap { names[$0] }
             for (index, line) in object.text.components(separatedBy: "\n").enumerated() {
                 rows.append(Row(
                     id: "\(slide.id)#\(index)", slideID: slide.id, objectID: object.id, sectionID: slide.sectionId,
@@ -612,6 +633,44 @@ struct ChordProLineField: View {
     }
 }
 
+/// A line with no words (an Intro, Interlude, Vamp): its chords typed in
+/// playing order, "1 4 6m 5", the way the stage display shows them.
+struct ChordOnlyRowField: View {
+    @Bindable var session: ChordSession
+    let row: ChordSession.Row
+    let size: CGFloat
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+
+    private var stored: String { ChordOnlyLine.text(of: row.chords) }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            TextField("Chords, in order: 1 4 6m 5", text: $draft)
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: size * 0.86, weight: .bold, design: .monospaced))
+                .foregroundStyle(ChordInk.color)
+                .focused($focused)
+                .onAppear { draft = stored }
+                .onChange(of: stored) { _, value in if !focused { draft = value } }
+                .onSubmit(commit)
+                .onChange(of: focused) { _, isFocused in if !isFocused { commit() } }
+            Text("no words")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 4)
+        .help("This slide has no words. Type its chords in the order they're played, with spaces between them; the stage display shows them in a row.")
+    }
+
+    private func commit() {
+        let symbols = ChordOnlyLine.symbols(from: draft)
+        guard symbols != row.chords.map(\.symbol) else { return }
+        session.model.writeChordOnlyLine(
+            presentationID: session.presentationID, slideID: row.slideID, line: row.line, symbols: symbols)
+    }
+}
+
 /// The lines of the session's scope, grouped under their slide headers.
 struct ChordRowsList: View {
     @Bindable var session: ChordSession
@@ -636,6 +695,9 @@ struct ChordRowsList: View {
                                 .foregroundStyle(.secondary)
                                 .padding(.top, row.id == rows.first?.id ? 0 : 16)
                         }
+                        if row.wordless {
+                            ChordOnlyRowField(session: session, row: row, size: size)
+                        } else {
                         HStack(alignment: .bottom, spacing: 16) {
                             ChordLineRow(session: session, row: row, size: size)
                             if showChordPro {
@@ -645,6 +707,7 @@ struct ChordRowsList: View {
                                 }
                                 .frame(width: 320)
                             }
+                        }
                         }
                     }
                 }
