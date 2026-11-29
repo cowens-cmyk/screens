@@ -198,9 +198,14 @@ final class ServiceControls {
     /// `autoAdvanced` marks a fire made by a slide's own timing rather than
     /// by anyone: see land().
     func fire(
-        slide: Slide, in presentation: Presentation, arrangementId: String? = nil,
+        slide incoming: Slide, in presentation: Presentation, arrangementId: String? = nil,
         contextID: String? = nil, occurrence: Int? = nil, autoAdvanced: Bool = false
     ) {
+        // The Transition plays its video once, in front, on every screen,
+        // and walks on into the message at its end, however its video was
+        // dropped on (TransitionPlayback).
+        let slide = isTransition(presentationID: presentation.id, contextID: contextID)
+            ? transitionSlide(incoming, in: presentation) : incoming
 
         settlePending()
         let handoff = state.handoff(to: slide, incomingOverrides: [])
@@ -540,7 +545,7 @@ final class ServiceControls {
         guard let waitingID = autoAdvanceAwaitingSteps ?? advanceTimedContextSlideID,
               let live = state.liveSlide, live.slide.id == waitingID,
               state.slideAdvanceCount > 0,
-              SlideSceneBuilder.effectiveAutoAdvance(
+              effectiveAdvance(
                   slide: live.slide, presentation: live.presentation
               ) != nil
         else { return }
@@ -589,7 +594,7 @@ final class ServiceControls {
 
         if !keepingMediaAdvance { cancelMediaAdvance() }
 
-        guard SlideSceneBuilder.effectiveAutoAdvance(
+        guard effectiveAdvance(
             slide: slide, presentation: presentation
         ) != nil else { return }
 
@@ -601,7 +606,7 @@ final class ServiceControls {
     }
 
     private func armAutoAdvanceTimers(for slide: Slide, in presentation: Presentation?) {
-        guard let advance = SlideSceneBuilder.effectiveAutoAdvance(
+        guard let advance = effectiveAdvance(
             slide: slide, presentation: presentation
         ) else { return }
         if advance.afterPlayback ?? false, let mediaID = autoAdvanceMediaID(for: slide) {
@@ -637,9 +642,50 @@ final class ServiceControls {
         advanceTimedContext = .slide(slideID)
     }
 
+    /// The slide's timing (its own, else its presentation's), else the
+    /// Video End timing set on its video in the Media inspector.
+    private func effectiveAdvance(slide: Slide, presentation: Presentation?) -> AutoAdvance? {
+        let video = slide.background.flatMap { appModel.media($0.mediaId) }
+            .flatMap { $0.mediaKind == .video ? $0.autoAdvance : nil }
+        return TransitionPlayback.advance(
+            slide: slide.autoAdvance, presentation: presentation?.autoAdvance, video: video)
+    }
+
+    /// The plan's Transition: its item, or its presentation however it's
+    /// reached (its tile clicked in the grid, the Transition from another plan).
+    private func isTransition(presentationID: String, contextID: String?) -> Bool {
+        guard let serviceID = appModel.currentServiceID, let service = try? appModel.service(serviceID)
+        else { return false }
+        if let contextID, let item = service.items.first(where: { $0.id == contextID }) {
+            return item.isTransition == true
+        }
+        return service.items.contains { $0.isTransition == true && $0.refId == presentationID }
+    }
+
+    /// The Transition's slide as it plays; stored that way too when it
+    /// wasn't, so its tile and inspector show what plays.
+    private func transitionSlide(_ slide: Slide, in presentation: Presentation) -> Slide {
+        let played = TransitionPlayback.normalized(slide) { appModel.media($0)?.mediaKind == .video }
+        if played != slide {
+            let id = presentation.id
+            appModel.updatePresentation(id) { deck in
+                guard let index = deck.slides.firstIndex(where: { $0.id == played.id }) else { return }
+                deck.slides[index].background = played.background
+                deck.slides[index].autoAdvance = played.autoAdvance
+            }
+            DiagnosticsStore.shared.note(
+                "transition.normalized",
+                detail: "\(presentation.name): slide \(slide.name) plays its video once, in front, then moves on")
+        }
+        return played
+    }
+
     private func autoAdvanceMediaID(for slide: Slide) -> String? {
+        // The slide's video, in front or behind: a video dropped on as a
+        // background and set to move on when it ends still moves on then
+        // (a looping one after one play), rather than at once.
         if let background = slide.background, !background.mediaId.isEmpty,
-           isForegroundVideo(background) {
+           isForegroundVideo(background) || appModel.media(background.mediaId)?.mediaKind == .video {
             return background.mediaId
         }
 
@@ -663,7 +709,7 @@ final class ServiceControls {
     private func autoAdvancePollTick() {
         guard let watch = autoAdvanceWatch,
               let live = state.liveSlide, live.slide.id == watch.slideID,
-              let advance = SlideSceneBuilder.effectiveAutoAdvance(
+              let advance = effectiveAdvance(
                 slide: live.slide, presentation: live.presentation)
         else { return cancelAutoAdvance() }
         let now = Date()
@@ -707,22 +753,40 @@ final class ServiceControls {
         clearAdvanceVisibility()
 
         guard let live = state.liveSlide, live.slide.id == slideID,
-              let presentation = live.presentation
+              let held = live.presentation
         else { return }
 
         if state.slideAdvanceCount > 0, state.slideStepsCompletedAt() == nil {
             autoAdvanceAwaitingSteps = slideID
             return
         }
+        // The deck as it is now, not as it was when it went live: a slide
+        // taken out (in the editor, the Pre-Service settings, on another
+        // Mac) no longer comes round in the loop, and one added does.
+        let presentation = appModel.presentation(held.id) ?? held
         let slides = SlideSceneBuilder.arrangedSlides(
             for: presentation, arrangementId: live.arrangementId
         )
+        let ids = slides.map(\.id)
+        if presentation != held, !ids.contains(slideID), let gone = liveOccurrence {
+            // The live slide itself was taken out: the slide now in its
+            // place comes next.
+            let loops = effectiveAdvance(slide: live.slide, presentation: held)?.loopToStart ?? false
+            let next = gone < slides.count ? gone : (loops && !slides.isEmpty ? 0 : nil)
+            if let next {
+                fire(slide: slides[next], in: presentation, arrangementId: live.arrangementId,
+                     contextID: liveContextID, occurrence: next, autoAdvanced: true)
+                return
+            }
+        }
 
-        guard let current = liveOccurrence ?? slides.firstIndex(where: { $0.id == slideID })
+        guard let current = (presentation != held
+                ? LiveOccurrence.follow(slideID: slideID, from: liveOccurrence, in: ids) : nil)
+                ?? liveOccurrence ?? slides.firstIndex(where: { $0.id == slideID })
         else { return }
         if let next = SlideSceneBuilder.autoAdvanceTarget(
             occurrence: current, count: slides.count,
-            loopToStart: SlideSceneBuilder.effectiveAutoAdvance(
+            loopToStart: effectiveAdvance(
                 slide: live.slide, presentation: presentation)?.loopToStart ?? false
         ), slides.indices.contains(next) {
             fire(
@@ -744,6 +808,20 @@ final class ServiceControls {
 
         guard let next = ServiceRunOrder.nextFireable(in: appModel.fireableItems(service), after: itemID)
         else { return }
+        // Out of the Transition, the message starts after any copy of the
+        // bumper at its top, so the bumper doesn't play twice and sit on
+        // its last frame.
+        if let leaving = service.items.first(where: { $0.id == itemID }), leaving.isTransition == true,
+           next.itemKind == .presentation, let transition = appModel.presentation(leaving.refId),
+           let message = appModel.presentation(next.refId) {
+            let videos = TransitionPlayback.videoIDs(of: transition) { appModel.media($0)?.mediaKind == .video }
+            let slides = SlideSceneBuilder.arrangedSlides(for: message, arrangementId: next.arrangementId)
+            if let start = TransitionPlayback.firstSlide(of: slides, skipping: videos), start > 0 {
+                fire(slide: slides[start], in: message, arrangementId: next.arrangementId,
+                     contextID: next.id, occurrence: start)
+                return
+            }
+        }
         switch fireServiceItem(next) {
         case .fired, .decoding:
             return
@@ -1999,7 +2077,7 @@ final class ServiceControls {
            autoAdvanceArmTimer == nil,
            mediaAdvanceTimer == nil, mediaAdvancePoll == nil,
            let live = state.liveSlide, live.presentation?.id == id,
-           SlideSceneBuilder.effectiveAutoAdvance(
+           effectiveAdvance(
                slide: live.slide, presentation: live.presentation) != nil {
             armAutoAdvance(for: live.slide, in: live.presentation, keepingMediaAdvance: true)
         }
