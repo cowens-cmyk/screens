@@ -312,6 +312,21 @@ public struct ShepherdClient: Sendable {
         return page.songs
     }
 
+    /// Every song on Shepherd, page by page.
+    public func allSongs() async throws -> [SongSummary] {
+        var songs: [SongSummary] = []
+        var offset = 0
+        for _ in 0..<100 {
+            var query = [URLQueryItem(name: "limit", value: "200")]
+            if offset > 0 { query.append(URLQueryItem(name: "offset", value: String(offset))) }
+            let page: SongPage = try await get("services/songs", query: query)
+            songs += page.songs
+            guard let next = page.nextOffset, next > offset, !page.songs.isEmpty else { break }
+            offset = next
+        }
+        return songs
+    }
+
     public func song(id: String) async throws -> SongDetail {
         try await get("services/songs/\(try checkedID(id))")
     }
