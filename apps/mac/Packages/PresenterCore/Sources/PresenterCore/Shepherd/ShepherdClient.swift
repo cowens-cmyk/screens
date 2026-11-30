@@ -336,6 +336,31 @@ public struct ShepherdClient: Sendable {
         return decoder
     }
 
+    /// A file a plan links to (its sermon graphic), downloaded, with the
+    /// file name to save it under. The key is sent only to Shepherd's own
+    /// host, never to a link elsewhere.
+    public func download(_ link: String, maxBytes: Int = 60_000_000) async throws -> (data: Data, fileName: String) {
+        guard let url = URL(string: link, relativeTo: baseURL)?.absoluteURL,
+              url.scheme == "https" || url.scheme == "http" else { throw ShepherdError.invalidRequest }
+        var request = URLRequest(url: url, timeoutInterval: 60)
+        if url.host == baseURL.host, !apiKey.isEmpty {
+            request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        }
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch {
+            if error is CancellationError || (error as? URLError)?.code == .cancelled { throw CancellationError() }
+            throw ShepherdError.connection
+        }
+        guard let http = response as? HTTPURLResponse else { throw ShepherdError.invalidResponse }
+        guard (200..<300).contains(http.statusCode) else { throw ShepherdError.http(http.statusCode) }
+        guard !data.isEmpty, data.count <= maxBytes else { throw ShepherdError.invalidResponse }
+        let named = http.suggestedFilename ?? url.lastPathComponent
+        return (data, named.isEmpty ? "Sermon Graphic.jpg" : named)
+    }
+
     private func get<Response: Decodable>(
         _ path: String, query: [URLQueryItem] = []
     ) async throws -> Response {

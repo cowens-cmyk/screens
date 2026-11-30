@@ -284,6 +284,10 @@ final class ShepherdSync {
                 DiagnosticsStore.shared.note("shepherd.messageFiled", detail: "\(service.name): \(deck.name)")
             }
 
+            // Each Sunday plan's series theme, built from its sermon graphic
+            // when the series is new (ShepherdSeriesThemes).
+            await applySeriesThemes(plans, midweek: midweek, today: from, model: model)
+
             // The second plans already imported, and copies of one plan, go.
             let open = Set([model.currentServiceID].compactMap { $0 })
             let services = model.resident.services.values.filter {
