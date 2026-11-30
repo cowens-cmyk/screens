@@ -50,6 +50,8 @@ public struct ShepherdClient: Sendable {
         public var title: String?
         public var series: String?
         public var seriesArtUrl: String?
+        /// The plan's own sermon graphic (Add sermon graphic on its page).
+        public var artUrl: String? = nil
         public var startsAt: Date?
         public var location: String?
         public var times: [PlanTime]
@@ -65,6 +67,8 @@ public struct ShepherdClient: Sendable {
         public var title: String?
         public var series: String?
         public var seriesArtUrl: String?
+        /// The plan's own sermon graphic (Add sermon graphic on its page).
+        public var artUrl: String? = nil
         public var startsAt: Date?
         public var location: String?
         public var times: [PlanTime]
@@ -357,7 +361,15 @@ public struct ShepherdClient: Sendable {
         guard let http = response as? HTTPURLResponse else { throw ShepherdError.invalidResponse }
         guard (200..<300).contains(http.statusCode) else { throw ShepherdError.http(http.statusCode) }
         guard !data.isEmpty, data.count <= maxBytes else { throw ShepherdError.invalidResponse }
-        let named = http.suggestedFilename ?? url.lastPathComponent
+        // Shepherd's art links ("…/art?v=…") have no file type in them:
+        // it comes from the response.
+        var named = http.suggestedFilename ?? url.lastPathComponent
+        let types = ["image/jpeg": "jpg", "image/png": "png", "image/heic": "heic", "image/webp": "webp",
+                     "image/tiff": "tiff", "application/pdf": "pdf"]
+        if let mime = http.mimeType?.lowercased(), let ext = types[mime],
+           !types.values.contains((named as NSString).pathExtension.lowercased()) {
+            named = ((named.isEmpty || named == "art" ? "Sermon Graphic" : named) as NSString).appendingPathExtension(ext) ?? named
+        }
         return (data, named.isEmpty ? "Sermon Graphic.jpg" : named)
     }
 

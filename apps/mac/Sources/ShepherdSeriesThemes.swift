@@ -36,7 +36,7 @@ extension ShepherdSync {
             }), service.mxuSyncPaused != true, service.isTemplate != true, service.serviceDate > today
             else { continue }
             let decision = PlanSeriesTheme.decide(
-                series: plan.series, artURL: plan.seriesArtUrl, current: service.sermonThemeId,
+                series: plan.series, artURL: Self.graphic(of: plan), current: service.sermonThemeId,
                 seriesThemes: seriesThemes, hopeID: hopeID)
             switch decision {
             case .keep:
@@ -58,6 +58,13 @@ extension ShepherdSync {
                 }
             }
         }
+    }
+
+    /// The series' graphic on Shepherd, else the one added on the plan
+    /// (Add sermon graphic), which is where a series' art usually goes.
+    static func graphic(of plan: ShepherdClient.PlanSummary) -> String? {
+        [plan.seriesArtUrl, plan.artUrl].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty }
     }
 
     /// The plan's series, and its message's theme when it has one.
