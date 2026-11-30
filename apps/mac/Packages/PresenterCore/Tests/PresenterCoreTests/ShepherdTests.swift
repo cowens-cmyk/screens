@@ -11,6 +11,7 @@ private let shepherdPlansJSON = """
     "id": "3c1d…", "service_type": {"id": "8e20…", "name": "Sunday Worship"},
     "title": "Living Water", "series": "The Gospel of John",
     "series_art_url": "/api/v1/services/series/51aa…/art?v=1791900000",
+    "art_url": "/api/v1/services/plans/9f0e…/art?v=1796004005",
     "starts_at": "2026-10-18T14:30:00Z", "location": "Sanctuary",
     "times": [
       {"kind": "rehearsal", "label": "Run-through", "starts_at": "2026-10-18T13:00:00Z", "ends_at": "2026-10-18T13:45:00Z"},
@@ -169,6 +170,7 @@ struct ShepherdTests {
         #expect(plan.serviceType.name == "Sunday Worship" && plan.serviceType.id == "8e20…")
         #expect(plan.series == "The Gospel of John" && plan.location == "Sanctuary")
         #expect(plan.seriesArtUrl == "/api/v1/services/series/51aa…/art?v=1791900000")
+        #expect(plan.artUrl == "/api/v1/services/plans/9f0e…/art?v=1796004005")
         #expect(plan.lengthSeconds == 4500 && plan.liveItemId == nil && plan.liveAt == nil)
         #expect(plan.times.count == 2 && plan.times[0].kind == "rehearsal")
         #expect(plan.times[0].endsAt?.timeIntervalSince(plan.times[0].startsAt!) == 2700)
