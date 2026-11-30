@@ -437,8 +437,13 @@ public final class SceneTransitionEngine: @unchecked Sendable {
             // incoming one, so anything that stays (a letterbox's black
             // backing, shared by both clips) stays under both rather than
             // covering the clip that's leaving.
+            // On a slide too: what stays (the side TVs' black backing, a
+            // series background held still) stays under both, so the
+            // outgoing picture or words fade out in view rather than
+            // vanishing under it (a picture slide under its backing left
+            // the incoming one at half over black: the side TVs flash).
             func stacked(_ leaving: [RenderItem], _ arriving: [RenderItem]) -> [RenderItem] {
-                guard mediaLayers.contains(kind) else { return leaving + arriving }
+                guard mediaLayers.contains(kind) || kind == .slide else { return leaving + arriving }
                 let at = arriving.firstIndex { !oldKeys.contains(membershipKey($0)) } ?? arriving.count
                 return Array(arriving[..<at]) + leaving + Array(arriving[at...])
             }
