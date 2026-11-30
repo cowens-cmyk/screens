@@ -151,22 +151,25 @@ public enum SermonDesignSystemTheme {
         ])
 
         // The side TVs: the same words much larger, centered.
-        let scriptureTV = design(S.scriptureCategory + SermonSideTVs.suffix, folder: tvs, art(files.scriptureBackground) + [
+        // The side TVs keep one background (the point one) on every slide,
+        // so changing slides fades only the words.
+        let tvBackground = files.pointBackground ?? files.scriptureBackground
+        let scriptureTV = design(S.scriptureCategory + SermonSideTVs.suffix, folder: tvs, art(tvBackground) + [
             rule(x: 932, y: 222),
             reference((0, 150, 1920, 58), size: 34),
             verse((110, 270, 1700, 560), size: 76, minScale: 0.6),
         ])
-        let pointTV = design(S.pointCategory + SermonSideTVs.suffix, folder: tvs, art(files.pointBackground) + [
+        let pointTV = design(S.pointCategory + SermonSideTVs.suffix, folder: tvs, art(tvBackground) + [
             label((0, 290, 1920, 58), size: 36),
             point((160, 390, 1600, 440), size: 150),
         ])
-        let pointScriptureTV = design(S.pointScriptureCategory + SermonSideTVs.suffix, folder: tvs, art(files.pointBackground) + [
+        let pointScriptureTV = design(S.pointScriptureCategory + SermonSideTVs.suffix, folder: tvs, art(tvBackground) + [
             rule(x: 932, y: 450),
             point((120, 120, 1680, 240), size: 100, vertical: .bottom),
             reference((0, 386, 1920, 52), size: 30),
             verse((140, 480, 1640, 480), size: 62, minScale: 0.6),
         ])
-        let titleTV = design(S.titleCategory + SermonSideTVs.suffix, folder: tvs, art(files.pointBackground) + [
+        let titleTV = design(S.titleCategory + SermonSideTVs.suffix, folder: tvs, art(tvBackground) + [
             text("Title", "Message Title", (120, 260, 1680, 420), size: 160, font: files.headingFont, color: ink,
                  vertical: .bottom, caps: true, tracking: 3),
             text("Subtitle", "Series Name", (120, 720, 1680, 80), size: 42, font: files.boldFont, color: accent,
