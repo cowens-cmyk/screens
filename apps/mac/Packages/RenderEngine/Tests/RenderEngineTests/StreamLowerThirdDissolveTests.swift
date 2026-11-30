@@ -343,12 +343,14 @@ final class StreamLowerThirdDissolveTests: XCTestCase {
     // MARK: What it was
 
     /// The stream used to change lower thirds with the room's slide
-    /// transition. A plain dissolve has both at half strength halfway, so
-    /// the band's key falls to three quarters and the camera shows through.
-    func testThePlainDissolveTheStreamUsedLetsTheCameraThrough() throws {
+    /// transition. A plain dissolve had both at half strength halfway, so
+    /// the band's key fell to three quarters and the camera showed through.
+    /// A full-screen picture now fades up over the old one, held at full
+    /// under it, so even a plain dissolve keeps the band covered.
+    func testThePlainDissolveNoLongerLetsTheCameraThrough() throws {
         let engine = engine(showing: picture("lt-a"))
         engine.push(picture("lt-b")) { _ in SceneTransition(kind: .dissolve, duration: 0.2) }
         let mid = try render(engine.scene(at: Date().addingTimeInterval(0.1)))
-        XCTAssertLessThan(leastCover(mid), 0.8)
+        XCTAssertGreaterThan(leastCover(mid), 0.99)
     }
 }

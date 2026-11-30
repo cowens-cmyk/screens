@@ -132,7 +132,8 @@ public enum SermonSeriesTheme {
 
         let ties = [(pointCategory, pointLower), (scriptureCategory, scriptureLower),
                     (pointScriptureCategory, pointScriptureLower), (worshipCategory, worshipLower)]
-        let sideTVs = [point, scripture, pointScripture, title].map(SermonSideTVs.derived(from:))
+        let twins = [point, scripture, pointScripture, title].map(SermonSideTVs.derived(from:))
+        let sideTVs = SermonSideTVs.sharingOneBackground(twins) ?? twins
         return Theme(
             id: id, name: style.name, fontFamily: style.font, fontSize: 72, textColorHex: style.textColor,
             backgroundColorHex: "#000000FF",
@@ -192,6 +193,8 @@ public enum SermonSeriesTheme {
         // Side TVs versions of the message designs, for a series made
         // before the side TVs had their own.
         if let added = SermonSideTVs.missing(in: result) { result.slides = slides + added }
+        // One background on the side TVs, so only the words change.
+        if let shared = SermonSideTVs.sharingOneBackground(result.slides ?? []) { result.slides = shared }
 
         var routes = theme.streamDesigns ?? []
         func routed(_ category: String) -> Bool {

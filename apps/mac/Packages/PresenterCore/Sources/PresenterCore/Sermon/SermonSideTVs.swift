@@ -37,6 +37,34 @@ public enum SermonSideTVs {
         return scoped
     }
 
+    /// The side TVs keep one background through a whole message: every
+    /// side TVs design gets the Point one's full-screen picture, so going
+    /// from a point to a scripture changes only the words, never the art
+    /// behind them (a series' room designs may each have their own). Nil
+    /// when they already share it.
+    public static func sharingOneBackground(_ slides: [Slide]) -> [Slide]? {
+        func backgroundIndex(_ design: Slide) -> Int? {
+            design.objects.firstIndex { object in
+                object.fill?.fillKind == .media && (object.width ?? 0) >= 1900 && (object.height ?? 0) >= 1060
+                    && abs(object.x ?? 0) < 10 && abs(object.y ?? 0) < 10
+            }
+        }
+        let wanted = (SermonSeriesTheme.pointCategory + suffix).lowercased()
+        guard let point = slides.first(where: { isSideTVs($0) && $0.name.lowercased() == wanted }),
+              let index = backgroundIndex(point), let shared = point.objects[index].fill?.mediaId
+        else { return nil }
+        var changed = false
+        let result = slides.map { design -> Slide in
+            guard isSideTVs(design), let at = backgroundIndex(design),
+                  design.objects[at].fill?.mediaId != shared else { return design }
+            var design = design
+            design.objects[at].fill?.mediaId = shared
+            changed = true
+            return design
+        }
+        return changed ? result : nil
+    }
+
     /// A side TVs version made from a room design: its art and shapes as
     /// they are, its text larger and centered across the TV's safe width.
     /// For series made before side TVs versions existed.

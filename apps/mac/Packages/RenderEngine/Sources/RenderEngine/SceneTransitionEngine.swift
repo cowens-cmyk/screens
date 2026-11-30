@@ -444,7 +444,15 @@ public final class SceneTransitionEngine: @unchecked Sendable {
             }
 
             let hasArrivals = newItems.contains { !oldKeys.contains(membershipKey($0)) }
+            // A new full-screen picture on a slide (a series background,
+            // a picture slide) fades up over the old one, which stays at
+            // full under it, as on the media layers: two pictures each at
+            // half would dip the screen darker halfway through.
+            let newFullScreenArt = newItems.contains {
+                !oldKeys.contains(membershipKey($0)) && Self.coversCanvas($0, scene.canvasSize)
+            }
             let holdsUnder = hold.contains(.leaving) || (hasArrivals && mediaLayers.contains(kind))
+                || (kind == .slide && newFullScreenArt)
             switch transition.kind {
             case .cut:
                 continue
@@ -555,16 +563,44 @@ public final class SceneTransitionEngine: @unchecked Sendable {
             if case .text = item.content { return !new.contains { $0.id == item.id } }
             return false
         }
+        // Pictures and shapes too: the same background on both slides
+        // (one series picture, in the same place) holds still even when
+        // the slides are on different designs, whose items have their own
+        // ids. Dissolved into itself it would dip: halfway, the outgoing
+        // copy at half under the incoming at half shows three quarters of
+        // the picture, a flash on every change.
+        var unmatchedArt = old.filter { item in
+            !isText(item) && !oldKeys.isEmpty && !new.contains { membershipKey($0) == membershipKey(item) }
+        }
         var arriving = Set<String>(), leaving = Set<String>()
         for item in new where !oldKeys.contains(membershipKey(item)) {
-            guard case .text = item.content else { continue }
-            if let index = unmatched.firstIndex(where: { sameLook($0, item) }) {
+            if case .text = item.content {
+                if let index = unmatched.firstIndex(where: { sameLook($0, item) }) {
+                    arriving.insert(membershipKey(item))
+                    leaving.insert(membershipKey(unmatched[index]))
+                    unmatched.remove(at: index)
+                }
+            } else if let index = unmatchedArt.firstIndex(where: { samePicture($0, item) }) {
                 arriving.insert(membershipKey(item))
-                leaving.insert(membershipKey(unmatched[index]))
-                unmatched.remove(at: index)
+                leaving.insert(membershipKey(unmatchedArt[index]))
+                unmatchedArt.remove(at: index)
             }
         }
         return (arriving, leaving)
+    }
+
+    /// Two pictures or shapes that draw the same: everything alike but the id.
+    static func samePicture(_ old: RenderItem, _ new: RenderItem) -> Bool {
+        var probe = old
+        probe.id = new.id
+        return probe == new
+    }
+
+    /// Whether an item covers the whole canvas (a full-screen picture or fill).
+    static func coversCanvas(_ item: RenderItem, _ canvas: CGSize) -> Bool {
+        guard !isText(item), item.opacity >= 0.999, item.rotationDegrees == 0 else { return false }
+        return item.frame.minX <= 1 && item.frame.minY <= 1
+            && item.frame.maxX >= canvas.width - 1 && item.frame.maxY >= canvas.height - 1
     }
 
     /// A text box on both slides whose words changed, with which of its

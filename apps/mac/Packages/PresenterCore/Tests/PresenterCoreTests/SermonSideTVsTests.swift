@@ -38,7 +38,8 @@ import Testing
         let tv = SermonSideTVs.design(for: SermonSeriesTheme.scriptureCategory, in: theme)!
         let lower = (theme.slides ?? []).first { $0.name == "Bible (Lower Third)" }!
         #expect(room.objects.first?.fill?.mediaId == "bg-s")
-        #expect(tv.objects.first?.fill?.mediaId == "bg-s")
+        // The side TVs keep one background (the point one) on every slide.
+        #expect(tv.objects.first?.fill?.mediaId == "bg-p")
         #expect(lower.objects.first?.fill?.mediaId == "bar-s")
         let roomRef = room.objects.first { $0.name == "Reference" }!
         let tvRef = tv.objects.first { $0.name == "Reference" }!
@@ -49,6 +50,34 @@ import Testing
         let tvVerse = tv.objects.first { $0.name == "Verse" }!.textStyle!.fontSize!
         #expect(tvVerse > roomVerse * 1.3)
         #expect(tv.objects.first { $0.name == "Verse" }!.textStyle!.horizontalAlignment == .center)
+    }
+
+    /// Every side TVs design draws the same background, so changing slides
+    /// changes only the words.
+    @Test func theSideTVsShareOneBackground() {
+        let theme = SermonDesignSystemTheme.make(files, id: "t")
+        let tvs = (theme.slides ?? []).filter(SermonSideTVs.isSideTVs)
+        #expect(tvs.count == 4)
+        #expect(Set(tvs.compactMap { $0.objects.first?.fill?.mediaId }) == ["bg-p"])
+        #expect(SermonSideTVs.sharingOneBackground(theme.slides ?? []) == nil)
+    }
+
+    /// A series made with a background per type on the side TVs is brought
+    /// to one when Screens opens; the room keeps its own per type.
+    @Test func anOlderSeriesGetsOneSideTVsBackground() throws {
+        var old = SermonDesignSystemTheme.make(files, id: "t")
+        old.slides = old.slides?.map { design in
+            guard SermonSideTVs.isSideTVs(design), design.name.hasPrefix(SermonSeriesTheme.scriptureCategory) else { return design }
+            var design = design
+            design.objects[0].fill?.mediaId = "bg-s"
+            return design
+        }
+        let upgraded = try #require(SermonSeriesTheme.upgraded(old))
+        let tvs = (upgraded.slides ?? []).filter(SermonSideTVs.isSideTVs)
+        #expect(Set(tvs.compactMap { $0.objects.first?.fill?.mediaId }) == ["bg-p"])
+        let room = ThemeCategories.match(SermonSeriesTheme.scriptureCategory, in: upgraded.slides ?? [])!
+        #expect(room.objects.first?.fill?.mediaId == "bg-s")
+        #expect(SermonSeriesTheme.upgraded(upgraded) == nil)
     }
 
     @Test func scopedSideTVsAnswersToTheCategory() {
