@@ -66,4 +66,39 @@ final class SteadyBackgroundTransitionTests: XCTestCase {
         XCTAssertEqual(items(mid).first { $0.content.mediaID == "a" }?.opacity ?? 0, 0.5, accuracy: 0.0001)
         XCTAssertEqual(items(mid).first { $0.content.mediaID == "b" }?.opacity ?? 0, 0.5, accuracy: 0.0001)
     }
+
+    /// The side TVs' own picture for a picture slide sits on a black
+    /// backing that stays. The outgoing picture goes over the backing, under
+    /// the incoming one, at full: the change never shows black through.
+    func testASideTVsPictureFadesOverTheOldNotOverBlack() {
+        func tvs(_ media: String) -> RenderScene {
+            var scene = RenderScene(canvasSize: canvas)
+            scene.addItem(RenderItem(id: "side-tvs-picture-backing", frame: CGRect(origin: .zero, size: canvas),
+                                     content: .solid(.black)), to: .slide)
+            scene.addItem(RenderItem(id: "side-tvs-picture-\(media)", frame: CGRect(origin: .zero, size: canvas),
+                                     content: .media(id: media, scaleMode: .stretch)), to: .slide)
+            return scene
+        }
+        for progress in [0.25, 0.5, 0.75] {
+            let mid = SceneTransitionEngine.composite(
+                previous: tvs("p1"), target: tvs("p2"), transition: SceneTransition(kind: .dissolve, duration: 0.2),
+                progress: progress, layers: Set(LayerKind.allCases))
+            let order = items(mid).map(\.id)
+            XCTAssertEqual(order, ["side-tvs-picture-backing", "side-tvs-picture-p1::leaving", "side-tvs-picture-p2"])
+            XCTAssertEqual(items(mid)[1].opacity, 1, accuracy: 0.0001, "the old picture stays at full until covered")
+        }
+    }
+
+    /// On a held background the old words fade out over it while the new
+    /// ones fade in, rather than vanishing under the background.
+    func testOldWordsFadeOutOverAHeldBackground() {
+        let point = slide(backgroundID: "point-design-art", media: "series-bg", words: "ONE")
+        let scripture = slide(backgroundID: "bible-design-art", media: "series-bg", words: "TWO")
+        let mid = SceneTransitionEngine.composite(
+            previous: point, target: scripture, transition: SceneTransition(kind: .dissolve, duration: 0.5),
+            progress: 0.5, layers: [.slide])
+        let order = items(mid).map(\.id)
+        XCTAssertEqual(order.first, "bible-design-art", "the background under everything")
+        XCTAssertEqual(Set(order.dropFirst()), ["words-ONE::leaving", "words-TWO"])
+    }
 }
