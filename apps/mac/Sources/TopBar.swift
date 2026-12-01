@@ -579,6 +579,7 @@ struct TopBar<Themes: View, Prism: View, ScriptureMenu: View, More: View>: View 
                 mediaCell
                 TopBarListenCell()
                 TopBarSoundCell()
+                if let controls, fit != .tight { TopBarLevelsCell(mixer: controls.mixer) }
             }
             if let controls {
                 TopBarGroup {

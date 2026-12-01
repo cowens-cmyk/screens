@@ -34,6 +34,19 @@ final class AudioMixerController {
     private var meteringRefCount = 0
     private var lastMeterTick: Date?
 
+    /// The top bar's Levels meter: the sound of whatever media is playing,
+    /// videos and music, measured on its own so the mics are never opened
+    /// for it (see setMediaMetering).
+    private var mediaMeteringRefCount = 0
+    private var lastMediaMeterTick: Date?
+    /// Video sound, after the Media fader (silent while Media is muted).
+    private(set) var mediaVideoMeter = MeterBallistics()
+    /// Music and audio playlists, after their faders.
+    private(set) var mediaMusicMeter = MeterBallistics()
+    /// The loudest peak since the meter last went quiet, for the readout.
+    private(set) var mediaPeakHold: Float = 0
+    private var quietSince: Date?
+
     init(
         audio: AudioController,
         videoInputs: VideoInputInventory = .shared,
@@ -582,7 +595,7 @@ final class AudioMixerController {
             }
         }
 
-        let metering = meteringRefCount > 0
+        let metering = meteringRefCount > 0 || mediaMeteringRefCount > 0
         if videoSinks.isEmpty, videoHubPushes.isEmpty, !metering {
             audio.setVideoAudioConsumer(nil)
         } else {
@@ -743,6 +756,68 @@ final class AudioMixerController {
             lastMeterTick = nil
         }
     }
+
+    /// Turns the media meter on or off (counted, so two views can show it).
+    /// Unlike setMetering it measures only playing media: video sound in
+    /// the video tap, music in each player's engine. No audio input is
+    /// touched.
+    func setMediaMetering(_ enabled: Bool) {
+        mediaMeteringRefCount = max(0, mediaMeteringRefCount + (enabled ? 1 : -1))
+        let on = mediaMeteringRefCount > 0 || meteringRefCount > 0
+        for player in audio.players { player.engine.setMetering(on) }
+        syncMixFeeds()
+        if mediaMeteringRefCount == 0 {
+            mediaVideoMeter = MeterBallistics()
+            mediaMusicMeter = MeterBallistics()
+            mediaPeakHold = 0
+            lastMediaMeterTick = nil
+            quietSince = nil
+        }
+    }
+
+    /// One tick of the media meter. Values are written only when they
+    /// change, so a silent meter doesn't redraw.
+    func refreshMediaMeters() {
+        guard mediaMeteringRefCount > 0 else { return }
+        let now = Date()
+        let elapsed = lastMediaMeterTick.map { now.timeIntervalSince($0) } ?? 0
+        lastMediaMeterTick = now
+
+        var music: (rms: Float, peak: Float) = (0, 0)
+        for player in audio.players {
+            player.engine.setMetering(true)
+            music = AudioLevel.combine(music, adding: player.engine.takeMeterLevels().post)
+        }
+        // While the mixer's own meters run they read the video window; this
+        // one then shows the last level they left.
+        let video = meteringRefCount > 0 ? (rms: displayLevels[Self.videoMeterKey]?.rms ?? 0,
+                                            peak: displayLevels[Self.videoMeterKey]?.peak ?? 0)
+            : videoLevels.withLock { $0.take() }
+        let gain = audio.mediaAudioMuted ? 0 : audio.mediaAudioGain
+
+        var nextVideo = mediaVideoMeter
+        nextVideo.update(rms: min(video.rms * gain, 1), peak: min(video.peak * gain, 1), elapsed: elapsed)
+        var nextMusic = mediaMusicMeter
+        nextMusic.update(rms: music.rms, peak: music.peak, elapsed: elapsed)
+        if nextVideo != mediaVideoMeter { mediaVideoMeter = nextVideo }
+        if nextMusic != mediaMusicMeter { mediaMusicMeter = nextMusic }
+
+        let loudest = max(nextVideo.peak, nextMusic.peak)
+        if loudest > 0 {
+            quietSince = nil
+            if loudest > mediaPeakHold { mediaPeakHold = loudest }
+        } else if mediaPeakHold > 0 {
+            // Three seconds of silence clears the held peak.
+            if let since = quietSince {
+                if now.timeIntervalSince(since) > 3 { mediaPeakHold = 0 }
+            } else {
+                quietSince = now
+            }
+        }
+    }
+
+    /// Clears the held peak (a click on the readout).
+    func resetMediaPeakHold() { mediaPeakHold = 0 }
 
     private func attachInputMeters() {
         for entry in audioInputs.entries where meterTokens[entry.id] == nil {
