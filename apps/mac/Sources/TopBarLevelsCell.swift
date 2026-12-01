@@ -65,7 +65,7 @@ private struct MediaLevelsPanel: View {
             }
         }
         .padding(16)
-        .frame(width: 360)
+        .frame(width: 420)
     }
 
     private func row(_ title: String, systemImage: String, meter: MeterBallistics) -> some View {
