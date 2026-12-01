@@ -68,6 +68,17 @@ struct CountdownRotationTests {
         #expect(Set(CountdownRotation.pool(videos, day: "2027-03-07").map(\.id)) == ["a", "b", "c"])
     }
 
+    @Test func mothersDayCountdownsOnlyOnMothersDay() {
+        let all = videos + [.init(id: "m", folder: "Countdowns/💐 Mother's Day")]
+        #expect(CountdownRotation.isMothersDay("2027-05-09"))
+        #expect(!CountdownRotation.isMothersDay("2027-05-16"))
+        #expect(!CountdownRotation.isMothersDay("2027-05-08"))
+        #expect(CountdownRotation.pool(all, day: "2027-05-09").map(\.id) == ["m"])
+        #expect(!CountdownRotation.pool(all, day: "2027-05-16").map(\.id).contains("m"))
+        #expect(!CountdownRotation.pool(all, day: "2027-01-10").map(\.id).contains("m"))
+        #expect(!CountdownRotation.pool(all, day: "2026-12-06").map(\.id).contains("m"))
+    }
+
     @Test func withNoChristmasPackDecemberUsesTheRest() {
         let plain = videos.filter { !$0.id.hasPrefix("x") }
         #expect(Set(CountdownRotation.pool(plain, day: "2026-12-06").map(\.id)) == ["a", "b", "c"])

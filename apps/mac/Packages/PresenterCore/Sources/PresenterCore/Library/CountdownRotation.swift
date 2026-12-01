@@ -3,7 +3,8 @@ import Foundation
 /// The countdown video a new plan gets when nobody has picked one: one of the
 /// videos in Media › Countdowns, at random, and a Christmas one from
 /// December 1 to 24 (any pack in Countdowns with "Christmas" in its name).
-/// Christmas countdowns stay out of the rest of the year.
+/// Christmas countdowns stay out of the rest of the year, and a Mother's Day
+/// pack is used only for a plan on Mother's Day (the second Sunday of May).
 ///
 /// "At random" is worked out from the plan's id, so every Mac picks the same
 /// video for a plan and two Macs never fight over it. Videos the plans
@@ -31,14 +32,35 @@ public enum CountdownRotation {
         BackgroundPacks.pack(ofFolder: video.folder)?.localizedCaseInsensitiveContains("christmas") == true
     }
 
+    /// A video in a Countdowns pack named for Mother's Day.
+    public static func isMothersDay(_ video: Video) -> Bool {
+        guard let pack = BackgroundPacks.pack(ofFolder: video.folder) else { return false }
+        return pack.lowercased().filter(\.isLetter).contains("mothersday")
+    }
+
+    /// The second Sunday of May.
+    public static func isMothersDay(_ day: String) -> Bool {
+        let parts = day.prefix(10).split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3, parts[1] == 5, (8 ... 14).contains(parts[2]) else { return false }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        guard let date = calendar.date(from: DateComponents(year: parts[0], month: 5, day: parts[2])) else { return false }
+        return calendar.component(.weekday, from: date) == 1
+    }
+
+    /// A video kept for one day or season of the year.
+    static func isSeasonal(_ video: Video) -> Bool { isChristmas(video) || isMothersDay(video) }
+
     /// The videos a plan on `day` picks from: the Christmas ones in the
     /// season (all of them if there are none), the others the rest of the
     /// year (all of them if every one is Christmas).
     public static func pool(_ videos: [Video], day: String) -> [Video] {
         let countdowns = videos.filter { ServiceCountdown.isCountdownFolder($0.folder) }
-        let christmas = countdowns.filter(isChristmas)
+        let christmas = countdowns.filter { isChristmas($0) }
         if isChristmasSeason(day), !christmas.isEmpty { return christmas }
-        let rest = countdowns.filter { !isChristmas($0) }
+        let mothers = countdowns.filter { isMothersDay($0) }
+        if isMothersDay(day), !mothers.isEmpty { return mothers }
+        let rest = countdowns.filter { !isSeasonal($0) }
         return rest.isEmpty ? countdowns : rest
     }
 
