@@ -139,3 +139,19 @@ struct CountdownRotationTests {
     let model = try #require(SourceSweep.app().file("BackgroundPacksModel.swift")).text
     #expect(model.contains("if let added = await importFiles([url], placement: placement).first {"))
 }
+
+/// The top bar's Levels meter measures only media: turning it on must never
+/// open an audio input (a microphone), and a silent meter must not redraw.
+@Test func theLevelsMeterLeavesTheInputsAlone() throws {
+    let sweep = try SourceSweep.app()
+    let mixer = try #require(sweep.file("AudioMixerController.swift")).text
+    let start = try #require(mixer.range(of: "func setMediaMetering(_ enabled: Bool) {"))
+    let end = try #require(mixer.range(of: "func resetMediaPeakHold()", range: start.upperBound..<mixer.endIndex))
+    let body = String(mixer[start.lowerBound..<end.lowerBound])
+    #expect(!body.contains("attachInputMeters"))
+    #expect(!body.contains("audioInputs"))
+    #expect(body.contains("if nextVideo != mediaVideoMeter { mediaVideoMeter = nextVideo }"))
+    #expect(mixer.contains("let metering = meteringRefCount > 0 || mediaMeteringRefCount > 0"))
+    let bar = try #require(sweep.file("TopBar.swift")).text
+    #expect(bar.contains("TopBarLevelsCell(mixer: controls.mixer)"))
+}
