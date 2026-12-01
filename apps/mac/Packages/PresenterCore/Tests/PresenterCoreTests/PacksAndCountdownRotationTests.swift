@@ -113,3 +113,11 @@ struct CountdownRotationTests {
         #expect(CountdownRotation.recentVideos(around: me, in: plans) == ["v1", "v2"])
     }
 }
+
+/// A media tile's trash button has the top right corner to itself: the loop
+/// badge used to sit under it there, and the button was hard to hit.
+@Test func theTrashButtonAndLoopBadgeDontOverlap() throws {
+    let bin = try #require(SourceSweep.app().file("MediaLibraryView.swift")).text
+    #expect(bin.contains(".overlay(alignment: .bottomLeading) {\n                if item?.playsLooping == true {"))
+    #expect(!bin.contains(".overlay(alignment: .topTrailing) {\n                if item?.playsLooping == true {"))
+}

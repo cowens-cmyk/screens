@@ -845,10 +845,11 @@ struct MediaLibraryView: View {
                         MediaBinHoverOnly(hover: hover, id: entry.id) {
                         Button { requestDelete(entry) } label: {
                             Image(systemName: "trash")
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(.white)
-                                .frame(width: 22, height: 22)
-                                .background(Circle().fill(Color.black.opacity(0.6)))
+                                .frame(width: 26, height: 26)
+                                .background(Circle().fill(Color.black.opacity(0.65)))
+                                .contentShape(Circle())
                         }
                         .buttonStyle(.plain)
                         .padding(5)
@@ -1143,7 +1144,9 @@ private struct MediaLibraryTile: View {
             }
             .aspectRatio(16 / 9, contentMode: .fit)
             .clipShape(RoundedRectangle.standard(CornerStandard.element))
-            .overlay(alignment: .topTrailing) {
+            // Bottom left: the top right corner is the trash button's, which
+            // sat on top of this and was hard to hit.
+            .overlay(alignment: .bottomLeading) {
                 if item?.playsLooping == true {
                     Image(systemName: "repeat")
                         .font(.caption2.weight(.semibold))
