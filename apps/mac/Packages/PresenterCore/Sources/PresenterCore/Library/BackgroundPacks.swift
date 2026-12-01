@@ -9,10 +9,20 @@ import UniformTypeIdentifiers
 /// and moving one in or out of a pack is an ordinary refile.
 ///
 /// The media bin shows packs one level deep. A folder made by hand deeper
-/// inside a pack ("Christmas/2024") belongs to the pack it sits under.
+/// inside a pack ("Christmas/2024") belongs to the pack it sits under, and a
+/// pack dropped on another goes inside it that way.
+///
+/// Countdowns has packs too ("Christmas"), made and used the same way.
 public enum BackgroundPacks {
     /// The folder packs live in.
     public static var categoryFolder: String { MediaLibraryCategory.worshipBackgrounds.folder ?? "Worship Backgrounds" }
+
+    /// The categories that hold packs.
+    public static let categories: [MediaLibraryCategory] = [.worshipBackgrounds, .countdowns]
+
+    public static func holdsPacks(_ category: MediaLibraryCategory?) -> Bool {
+        category.map(categories.contains) ?? false
+    }
 
     /// A pack and the backgrounds in it, in the order they were given.
     public struct Pack: Equatable, Sendable, Identifiable {
@@ -40,9 +50,10 @@ public enum BackgroundPacks {
     }
 
     /// The pack a media folder path is in: the folder right under Worship
-    /// Backgrounds. Nil at the top of Worship Backgrounds and outside it.
+    /// Backgrounds (or Countdowns). Nil at the top of the category and
+    /// outside it.
     public static func pack(ofFolder path: String?) -> String? {
-        guard let path, MediaLibraryCategory.containing(folder: path) == .worshipBackgrounds else { return nil }
+        guard let path, holdsPacks(MediaLibraryCategory.containing(folder: path)) else { return nil }
         let parts = path.split(separator: "/", omittingEmptySubsequences: true)
         return parts.count > 1 ? String(parts[1]) : nil
     }
@@ -79,17 +90,67 @@ public enum BackgroundPacks {
     }
 
     /// Where a background goes when it's put in a pack, or taken out of one
-    /// (nil): the pack's folder, or the top of Worship Backgrounds.
-    public static func folder(forPack name: String?) -> String {
-        guard let name, let clean = cleanName(name) else { return categoryFolder }
-        return categoryFolder + "/" + clean
+    /// (nil): the pack's folder, or the top of the category.
+    public static func folder(forPack name: String?, in category: MediaLibraryCategory = .worshipBackgrounds) -> String {
+        let top = category.folder ?? categoryFolder
+        guard let name, let clean = cleanName(name) else { return top }
+        return top + "/" + clean
+    }
+
+    /// The pack's own folder, as its members' paths spell it.
+    public static func packFolder(ofFolder path: String?) -> String? {
+        guard let path, pack(ofFolder: path) != nil else { return nil }
+        return path.split(separator: "/", omittingEmptySubsequences: true).prefix(2).joined(separator: "/")
     }
 
     /// A background's folder once its pack is renamed: the pack's part of
     /// the path changes and any folder made inside the pack stays.
     public static func renamed(folder path: String?, to name: String) -> String {
+        let category = MediaLibraryCategory.containing(folder: path) ?? .worshipBackgrounds
         let parts = (path ?? "").split(separator: "/", omittingEmptySubsequences: true).map(String.init)
-        return ([folder(forPack: name)] + parts.dropFirst(2)).joined(separator: "/")
+        return ([folder(forPack: name, in: category)] + parts.dropFirst(2)).joined(separator: "/")
+    }
+
+    /// A background's folder once its pack is dropped on another pack: it
+    /// goes inside that pack under its old pack's name, with any folder made
+    /// inside kept ("Gold Nebula/Slow" → "Christmas/Gold Nebula/Slow"), so
+    /// the set stays together on disk. Nil when the background isn't in a
+    /// pack, or the two are the same pack.
+    public static func nested(folder path: String?, into target: String, in category: MediaLibraryCategory) -> String? {
+        guard let from = pack(ofFolder: path), let clean = cleanName(target), key(from) != key(clean) else { return nil }
+        let parts = (path ?? "").split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+        return ([folder(forPack: clean, in: category), from] + parts.dropFirst(2)).joined(separator: "/")
+    }
+
+    /// The drag payload of a pack's tile, so a pack can be dropped on
+    /// another: "mxpack:" and its folder.
+    public static let dragPrefix = "mxpack:"
+
+    public static func dragPayload(forPackFolder folder: String) -> String { dragPrefix + folder }
+
+    /// The pack folder a drag payload carries; nil for anything else (a
+    /// media id, text).
+    public static func packFolder(fromDrag payload: String) -> String? {
+        guard payload.hasPrefix(dragPrefix) else { return nil }
+        let folder = String(payload.dropFirst(dragPrefix.count))
+        return pack(ofFolder: folder) == nil ? nil : folder
+    }
+
+    /// The emoji a pack's name starts with ("🎄 Christmas"), shown in place
+    /// of the folder symbol; nil when it starts with a letter or digit.
+    public static func leadingEmoji(of name: String) -> String? {
+        guard let first = name.trimmingCharacters(in: .whitespaces).first,
+              first.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation || ($0.properties.isEmoji && $0.value > 0x238C) })
+        else { return nil }
+        return String(first)
+    }
+
+    /// The name shown under the tile: without a leading emoji, which is
+    /// drawn in place of the folder symbol.
+    public static func displayName(of name: String) -> String {
+        guard leadingEmoji(of: name) != nil else { return name }
+        let rest = name.trimmingCharacters(in: .whitespaces).dropFirst().trimmingCharacters(in: .whitespaces)
+        return rest.isEmpty ? name : rest
     }
 
     /// A name a pack can have: trimmed, and with no slash, since a slash
@@ -182,5 +243,31 @@ public enum BackgroundPackImport {
         return found
             .sorted { $0.relative.localizedStandardCompare($1.relative) == .orderedAscending }
             .map(\.url)
+    }
+}
+
+/// A pack's own thumbnail: a picture or video chosen for it, shown whole on
+/// its tile in place of the four it holds. Kept in the church-wide settings
+/// by the pack's folder, so every Mac shows the same one.
+public enum PackCovers {
+    /// The chosen thumbnail of the pack in this folder, if any.
+    public static func cover(forPackFolder folder: String, in covers: [PackCover]?) -> String? {
+        covers?.first { $0.folder.caseInsensitiveCompare(folder) == .orderedSame }?.mediaId
+    }
+
+    /// The list with this pack's thumbnail set, or taken away (nil).
+    public static func setting(_ mediaID: String?, forPackFolder folder: String, in covers: [PackCover]?) -> [PackCover] {
+        var list = (covers ?? []).filter { $0.folder.caseInsensitiveCompare(folder) != .orderedSame }
+        if let mediaID, !mediaID.isEmpty { list.append(PackCover(folder: folder, mediaId: mediaID)) }
+        return list
+    }
+
+    /// The list once a pack's folder is renamed (or the pack goes inside
+    /// another, which takes its thumbnail away).
+    public static func moving(packFolder old: String, to new: String?, in covers: [PackCover]?) -> [PackCover] {
+        guard let mediaID = cover(forPackFolder: old, in: covers) else { return covers ?? [] }
+        let rest = setting(nil, forPackFolder: old, in: covers)
+        guard let new else { return rest }
+        return setting(mediaID, forPackFolder: new, in: rest)
     }
 }

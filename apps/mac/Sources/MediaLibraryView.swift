@@ -247,13 +247,13 @@ struct MediaLibraryView: View {
             titleVisibility: .visible
         ) {
             if let pack = packDeleteTarget {
-                Button("Keep the Backgrounds") {
-                    model.deletePack(pack, deletingBackgrounds: false)
+                Button("Keep the \(packNoun.capitalized)") {
+                    model.deletePack(pack, deletingBackgrounds: false, in: packCategory ?? .worshipBackgrounds)
                     if openPackName.map({ $0.caseInsensitiveCompare(pack.name) == .orderedSame }) == true { openPackName = nil }
                     packDeleteTarget = nil
                 }
-                Button(pack.memberIDs.count == 1 ? "Delete the Background" : "Delete \(pack.memberIDs.count) Backgrounds", role: .destructive) {
-                    model.deletePack(pack, deletingBackgrounds: true)
+                Button(pack.memberIDs.count == 1 ? "Delete the \(packNounOne.capitalized)" : "Delete \(pack.memberIDs.count) \(packNoun.capitalized)", role: .destructive) {
+                    model.deletePack(pack, deletingBackgrounds: true, in: packCategory ?? .worshipBackgrounds)
                     if openPackName.map({ $0.caseInsensitiveCompare(pack.name) == .orderedSame }) == true { openPackName = nil }
                     packDeleteTarget = nil
                 }
@@ -261,9 +261,9 @@ struct MediaLibraryView: View {
             Button("Cancel", role: .cancel) { packDeleteTarget = nil }
         } message: {
             if packDeleteUsedCount > 0 {
-                Text("Kept, the backgrounds move to Worship Backgrounds. Deleted, they can't be brought back, and the \(packDeleteUsedCount) place\(packDeleteUsedCount == 1 ? "" : "s") using them show a missing-media warning.")
+                Text("Kept, the \(packNoun) move to \((packCategory ?? .worshipBackgrounds).title). Deleted, they can't be brought back, and the \(packDeleteUsedCount) place\(packDeleteUsedCount == 1 ? "" : "s") using them show a missing-media warning.")
             } else {
-                Text("Kept, the backgrounds move to Worship Backgrounds. Deleted, they can't be brought back.")
+                Text("Kept, the \(packNoun) move to \((packCategory ?? .worshipBackgrounds).title). Deleted, they can't be brought back.")
             }
         }
     }
@@ -420,12 +420,23 @@ struct MediaLibraryView: View {
         var allPacks: [BackgroundPacks.Pack] = []
     }
 
+    /// The category on show when it holds packs (Worship Backgrounds,
+    /// Countdowns).
+    private var packCategory: MediaLibraryCategory? {
+        if case .category(let category) = shown, BackgroundPacks.holdsPacks(category) { return category }
+        return nil
+    }
+
+    /// "backgrounds" or "countdowns", for the pack dialogs.
+    private var packNoun: String { packCategory == .countdowns ? "countdowns" : "backgrounds" }
+    private var packNounOne: String { packCategory == .countdowns ? "countdown" : "background" }
+
     private func browsing(_ members: [LibraryIndex.Entry]) -> Browse {
-        guard shown == .category(.worshipBackgrounds) else {
+        guard let category = packCategory else {
             let packs = shown == .all ? model.backgroundPacks(members).packs : []
             return Browse(entries: searched(members), allPacks: packs)
         }
-        let grouped = model.backgroundPacks(members)
+        let grouped = model.backgroundPacks(members, in: category)
         if let name = openPackName, let pack = grouped.pack(named: name) {
             let inPack = Set(pack.memberIDs)
             return Browse(open: pack, entries: searched(members.filter { inPack.contains($0.id) }), allPacks: grouped.packs)
@@ -448,7 +459,7 @@ struct MediaLibraryView: View {
             openPackName = nil
             selectedID = nil
         } label: {
-            Label(MediaLibraryCategory.worshipBackgrounds.title, systemImage: "chevron.left")
+            Label((packCategory ?? .worshipBackgrounds).title, systemImage: "chevron.left")
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .background(
@@ -456,33 +467,44 @@ struct MediaLibraryView: View {
                     in: RoundedRectangle.standard(CornerStandard.element))
         }
         .buttonStyle(.borderless)
-        .help("Back to all worship backgrounds")
+        .help("Back to all \((packCategory ?? .worshipBackgrounds).title.lowercased())")
         .onDrop(of: [.fileURL, .plainText], delegate: MediaLibraryDropDelegate(
             enabled: !runOnly,
             targeted: { on in
                 if on { dropTarget = "packBack" } else if dropTarget == "packBack" { dropTarget = nil }
             },
-            files: { urls in Task { await importFiles(urls, into: .category(.worshipBackgrounds)) } },
-            entryID: { id in file(id, into: .category(.worshipBackgrounds)) }))
+            files: { urls in Task { await importFiles(urls, into: .category(packCategory ?? .worshipBackgrounds)) } },
+            entryID: { id in file(id, into: .category(packCategory ?? .worshipBackgrounds)) }))
     }
 
     /// One pack: a click opens it. Tiles dropped on it join it; files and
     /// folders dropped on it are imported into it.
     @ViewBuilder
     private func packTile(_ pack: BackgroundPacks.Pack) -> some View {
-        let base = BackgroundPackTile(model: model, pack: pack, targeted: dropTarget == "pack:" + pack.id)
+        let category = packCategory ?? .worshipBackgrounds
+        let folder = BackgroundPacks.folder(forPack: pack.name, in: category)
+        let base = BackgroundPackTile(
+            model: model, pack: pack, coverID: model.packCover(forPackFolder: folder),
+            targeted: dropTarget == "pack:" + pack.id)
             .onTapGesture {
                 openPackName = pack.name
                 selectedID = nil
             }
+            // Dragged onto another pack, it goes inside it.
+            .draggablePayload(runOnly || picking != nil ? nil : BackgroundPacks.dragPayload(forPackFolder: folder))
             .onDrop(of: [.fileURL, .plainText], delegate: MediaLibraryDropDelegate(
                 enabled: !runOnly && picking == nil,
                 targeted: { on in
                     let key = "pack:" + pack.id
                     if on { dropTarget = key } else if dropTarget == key { dropTarget = nil }
                 },
-                files: { urls in Task { await model.importIntoPack(urls, pack: pack.name) } },
-                entryID: { id in file(id, into: .category(.worshipBackgrounds), pack: pack.name) }))
+                files: { urls in Task { await model.importIntoPack(urls, pack: pack.name, in: category) } },
+                entryID: { id in
+                    if let dragged = BackgroundPacks.packFolder(fromDrag: id) {
+                        return model.nestPack(folder: dragged, into: pack, in: category)
+                    }
+                    return file(id, into: .category(category), pack: pack.name)
+                }))
         if picking == nil {
             base.contextMenu { packTileMenu(pack) }
         } else {
@@ -499,6 +521,12 @@ struct MediaLibraryView: View {
                 packRenameText = pack.name
                 packRenameTarget = pack
             }
+            Divider()
+            Button("Choose Thumbnail…") { presentCoverPanel(for: pack) }
+            if model.packCover(forPackFolder: packFolder(pack)) != nil {
+                Button("Use Its Own Thumbnail") { model.setPackCover(nil, forPackFolder: packFolder(pack)) }
+            }
+            Divider()
             Button("Delete Pack…", role: .destructive) { requestPackDelete(pack) }
         }
     }
@@ -507,13 +535,14 @@ struct MediaLibraryView: View {
     @ViewBuilder
     private func packMenu(for entry: LibraryIndex.Entry, packs: [BackgroundPacks.Pack]) -> some View {
         let current = BackgroundPacks.pack(ofFolder: entry.subkind)
+        let category = MediaLibraryCategory.containing(folder: entry.subkind) ?? .worshipBackgrounds
         Menu("Move to Pack") {
-            Button("No Pack") { model.moveToPack([entry], pack: nil) }
+            Button("No Pack") { model.moveToPack([entry], pack: nil, in: category) }
                 .disabled(current == nil)
             if !packs.isEmpty {
                 Divider()
                 ForEach(packs) { pack in
-                    Button(pack.name) { model.moveToPack([entry], pack: pack.name) }
+                    Button(pack.name) { model.moveToPack([entry], pack: pack.name, in: category) }
                         .disabled(current.map { $0.caseInsensitiveCompare(pack.name) == .orderedSame } ?? false)
                 }
             }
@@ -533,7 +562,7 @@ struct MediaLibraryView: View {
     }
 
     private func renamePack(_ pack: BackgroundPacks.Pack, to name: String) {
-        let existing = model.backgroundPacks(model.entries(in: .media)).packs
+        let existing = model.backgroundPacks(model.entries(in: .media), in: packCategory ?? .worshipBackgrounds).packs
             .filter { $0.id != pack.id }.map(\.name)
         guard let clean = BackgroundPacks.packName(forFolderNamed: name, existing: existing) else { return }
         model.renamePack(pack, to: clean)
@@ -541,9 +570,28 @@ struct MediaLibraryView: View {
     }
 
     private func makePack(named name: String, with entry: LibraryIndex.Entry) {
-        let existing = model.backgroundPacks(model.entries(in: .media)).packs.map(\.name)
+        let category = MediaLibraryCategory.containing(folder: entry.subkind) ?? .worshipBackgrounds
+        let existing = model.backgroundPacks(model.entries(in: .media), in: category).packs.map(\.name)
         guard let clean = BackgroundPacks.packName(forFolderNamed: name, existing: existing) else { return }
-        model.moveToPack([entry], pack: clean)
+        model.moveToPack([entry], pack: clean, in: category)
+    }
+
+    private func packFolder(_ pack: BackgroundPacks.Pack) -> String {
+        BackgroundPacks.folder(forPack: pack.name, in: packCategory ?? .worshipBackgrounds)
+    }
+
+    /// Choose Thumbnail…: a picture from the Finder becomes the pack's tile.
+    private func presentCoverPanel(for pack: BackgroundPacks.Pack) {
+        let folder = packFolder(pack)
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.image]
+        panel.message = "Choose a picture for the \u{201C}\(pack.name)\u{201D} pack"
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            Task { @MainActor in await model.importPackCover(url, forPackFolder: folder) }
+        }
     }
 
     // MARK: Grid
@@ -748,7 +796,7 @@ struct MediaLibraryView: View {
         switch shown {
         case .all: "Drop videos, images or music here, or use Import."
         case .category(.worshipBackgrounds): "Drop worship backgrounds here. They loop while they're up. A folder becomes a pack."
-        case .category(.countdowns): "Drop countdown videos here. The plan's countdown is chosen from these."
+        case .category(.countdowns): "Drop countdown videos here. A new plan's countdown is picked from these; a \u{201C}Christmas\u{201D} pack is used December 1–24. A folder becomes a pack."
         case .category(.videos): "Drop videos here. They play once."
         case .category(.sermonSlides): "Drop sermon slide images here. A PDF or Keynote file becomes a presentation."
         case .category(.announcements): "Drop announcement images here. Event artwork from hopejc.org is added here too."
@@ -858,8 +906,11 @@ struct MediaLibraryView: View {
                         }
                     }
                 }
-                if current == .worshipBackgrounds {
+                if let current, BackgroundPacks.holdsPacks(current), current == (packCategory ?? .worshipBackgrounds) {
                     packMenu(for: entry, packs: packs)
+                }
+                if let folder = BackgroundPacks.packFolder(ofFolder: entry.subkind) {
+                    Button("Use as Pack Thumbnail") { model.setPackCover(entry.id, forPackFolder: folder) }
                 }
             }
         }
@@ -899,15 +950,15 @@ struct MediaLibraryView: View {
               let entry = model.indexEntry(id), entry.kind == .media
         else { return false }
         let current = MediaLibraryCategory.containing(folder: entry.subkind)
-        if category == .worshipBackgrounds, current == .worshipBackgrounds {
+        if BackgroundPacks.holdsPacks(category), current == category {
             let from = BackgroundPacks.pack(ofFolder: entry.subkind)
             guard from?.lowercased() != pack?.lowercased(), pack != nil || leavesPack else { return false }
-            model.moveToPack([entry], pack: pack)
+            model.moveToPack([entry], pack: pack, in: category)
             return true
         }
         guard current != category else { return false }
-        if category == .worshipBackgrounds {
-            model.moveToPack([entry], pack: pack)
+        if BackgroundPacks.holdsPacks(category) {
+            model.moveToPack([entry], pack: pack, in: category)
         } else {
             model.moveToFolder(entry, folder: folder)
         }
@@ -923,17 +974,17 @@ struct MediaLibraryView: View {
     /// it; with a pack open, what's dropped on the grid goes into the pack.
     private func importFiles(_ urls: [URL], into row: Shown, pack: String? = nil) async {
         switch row {
-        case .category(.worshipBackgrounds):
+        case .category(let category) where BackgroundPacks.holdsPacks(category):
             if let pack {
-                await model.importIntoPack(urls, pack: pack)
+                await model.importIntoPack(urls, pack: pack, in: category)
                 return
             }
             let split = BackgroundPackImport.split(urls)
             if !split.files.isEmpty {
-                await model.importFiles(split.files, placement: Self.placement(.worshipBackgrounds))
+                await model.importFiles(split.files, placement: Self.placement(category))
             }
             if !split.folders.isEmpty {
-                await model.importBackgroundPacks(split.folders)
+                await model.importBackgroundPacks(split.folders, in: category)
             }
         case .category(let category):
             await model.importFiles(urls, placement: Self.placement(category))
@@ -991,6 +1042,9 @@ struct MediaLibraryPicking {
 private struct BackgroundPackTile: View {
     let model: AppModel
     let pack: BackgroundPacks.Pack
+    /// The thumbnail chosen for the pack, shown whole in place of four of
+    /// its own.
+    var coverID: String?
     let targeted: Bool
 
     var body: some View {
@@ -998,7 +1052,9 @@ private struct BackgroundPackTile: View {
         VStack(alignment: .leading, spacing: 5) {
             ZStack {
                 Color.black
-                if shown.count == 4 {
+                if let coverID {
+                    poster(coverID)
+                } else if shown.count == 4 {
                     Grid(horizontalSpacing: 1, verticalSpacing: 1) {
                         GridRow {
                             poster(shown[0])
@@ -1031,9 +1087,14 @@ private struct BackgroundPackTile: View {
                         lineWidth: targeted ? 2 : 1)
             }
             HStack(spacing: 6) {
-                Image(systemName: "folder")
-                    .foregroundStyle(.secondary)
-                Text(pack.name)
+                if let emoji = BackgroundPacks.leadingEmoji(of: pack.name) {
+                    Text(emoji)
+                        .font(.callout)
+                } else {
+                    Image(systemName: "folder")
+                        .foregroundStyle(.secondary)
+                }
+                Text(BackgroundPacks.displayName(of: pack.name))
                     .font(.callout)
                     .lineLimit(1)
                 Spacer(minLength: 0)
@@ -1043,7 +1104,7 @@ private struct BackgroundPackTile: View {
             }
         }
         .contentShape(Rectangle())
-        .help("Pack of \(pack.memberIDs.count) background\(pack.memberIDs.count == 1 ? "" : "s"). Click to open.")
+        .help("Pack of \(pack.memberIDs.count). Click to open, drag onto another pack to put it inside, right-click for its thumbnail.")
     }
 
     private func poster(_ id: String) -> some View {

@@ -2771,8 +2771,9 @@ public struct SlideBuildingSettings: Codable, Sendable, Equatable, Identifiable 
     public var mainMacId: String?
     public var mainMacName: String?
     public var mediaCategories: [MediaCategoryDefinition]?
+    public var packCovers: [PackCover]?
 
-    public init(id: String, designMap: String? = nil, messageNotesThemeId: String? = nil, lyricsImportThemeId: String? = nil, scriptureThemeId: String? = nil, presentationTypeRules: [PresentationTypeRule]? = nil, pointsThemeId: String? = nil, sermonThemeId: String? = nil, serviceDay: ServiceDaySettings? = nil, lightingCues: [LightingCue]? = nil, typeScreens: [PresentationTypeScreens]? = nil, websiteEvents: WebsiteEventSettings? = nil, mainMacId: String? = nil, mainMacName: String? = nil, mediaCategories: [MediaCategoryDefinition]? = nil) {
+    public init(id: String, designMap: String? = nil, messageNotesThemeId: String? = nil, lyricsImportThemeId: String? = nil, scriptureThemeId: String? = nil, presentationTypeRules: [PresentationTypeRule]? = nil, pointsThemeId: String? = nil, sermonThemeId: String? = nil, serviceDay: ServiceDaySettings? = nil, lightingCues: [LightingCue]? = nil, typeScreens: [PresentationTypeScreens]? = nil, websiteEvents: WebsiteEventSettings? = nil, mainMacId: String? = nil, mainMacName: String? = nil, mediaCategories: [MediaCategoryDefinition]? = nil, packCovers: [PackCover]? = nil) {
         self.id = id
         self.designMap = designMap
         self.messageNotesThemeId = messageNotesThemeId
@@ -2788,6 +2789,17 @@ public struct SlideBuildingSettings: Codable, Sendable, Equatable, Identifiable 
         self.mainMacId = mainMacId
         self.mainMacName = mainMacName
         self.mediaCategories = mediaCategories
+        self.packCovers = packCovers
+    }
+}
+
+public struct PackCover: Codable, Sendable, Equatable {
+    public var folder: String
+    public var mediaId: String
+
+    public init(folder: String, mediaId: String) {
+        self.folder = folder
+        self.mediaId = mediaId
     }
 }
 

@@ -1,0 +1,113 @@
+import Foundation
+import Testing
+@testable import PresenterCore
+
+struct PacksInCountdownsTests {
+    @Test func countdownsHoldPacks() {
+        #expect(BackgroundPacks.pack(ofFolder: "Countdowns/🎄 Christmas") == "🎄 Christmas")
+        #expect(BackgroundPacks.pack(ofFolder: "Countdowns") == nil)
+        #expect(BackgroundPacks.pack(ofFolder: "Videos/Christmas") == nil)
+        #expect(BackgroundPacks.folder(forPack: "Christmas", in: .countdowns) == "Countdowns/Christmas")
+        #expect(BackgroundPacks.folder(forPack: nil, in: .countdowns) == "Countdowns")
+        #expect(BackgroundPacks.renamed(folder: "Countdowns/Xmas/2024", to: "Christmas") == "Countdowns/Christmas/2024")
+    }
+
+    @Test func aPackDroppedOnAnotherGoesInsideIt() {
+        #expect(BackgroundPacks.nested(folder: "Worship Backgrounds/GoldNebula_H265_4K", into: "🎄 Christmas", in: .worshipBackgrounds)
+            == "Worship Backgrounds/🎄 Christmas/GoldNebula_H265_4K")
+        #expect(BackgroundPacks.nested(folder: "Worship Backgrounds/Gold/Slow", into: "Christmas", in: .worshipBackgrounds)
+            == "Worship Backgrounds/Christmas/Gold/Slow")
+        #expect(BackgroundPacks.nested(folder: "Worship Backgrounds/Christmas", into: "christmas", in: .worshipBackgrounds) == nil)
+        #expect(BackgroundPacks.nested(folder: "Worship Backgrounds", into: "Christmas", in: .worshipBackgrounds) == nil)
+    }
+
+    @Test func dragPayloadCarriesThePackFolder() {
+        let payload = BackgroundPacks.dragPayload(forPackFolder: "Worship Backgrounds/Gold")
+        #expect(BackgroundPacks.packFolder(fromDrag: payload) == "Worship Backgrounds/Gold")
+        #expect(BackgroundPacks.packFolder(fromDrag: "AF365C7F-D2D2") == nil)
+        #expect(BackgroundPacks.packFolder(fromDrag: "mxpack:Videos/Gold") == nil)
+        #expect(BackgroundPacks.packFolder(ofFolder: "Worship Backgrounds/Gold/Slow") == "Worship Backgrounds/Gold")
+    }
+
+    @Test func aLeadingEmojiStandsInForTheFolder() {
+        #expect(BackgroundPacks.leadingEmoji(of: "🎄 Christmas") == "🎄")
+        #expect(BackgroundPacks.displayName(of: "🎄 Christmas") == "Christmas")
+        #expect(BackgroundPacks.leadingEmoji(of: "Christmas") == nil)
+        #expect(BackgroundPacks.leadingEmoji(of: "4K Loops") == nil)
+        #expect(BackgroundPacks.displayName(of: "SS Clouds 4k") == "SS Clouds 4k")
+    }
+
+    @Test func coversFollowTheirPack() {
+        var covers = PackCovers.setting("m1", forPackFolder: "Worship Backgrounds/Christmas", in: nil)
+        #expect(PackCovers.cover(forPackFolder: "worship backgrounds/christmas", in: covers) == "m1")
+        covers = PackCovers.moving(packFolder: "Worship Backgrounds/Christmas", to: "Worship Backgrounds/🎄 Christmas", in: covers)
+        #expect(PackCovers.cover(forPackFolder: "Worship Backgrounds/🎄 Christmas", in: covers) == "m1")
+        #expect(PackCovers.cover(forPackFolder: "Worship Backgrounds/Christmas", in: covers) == nil)
+        covers = PackCovers.setting(nil, forPackFolder: "Worship Backgrounds/🎄 Christmas", in: covers)
+        #expect(covers.isEmpty)
+    }
+}
+
+struct CountdownRotationTests {
+    let videos: [CountdownRotation.Video] = [
+        .init(id: "a", folder: "Countdowns"),
+        .init(id: "b", folder: "Countdowns"),
+        .init(id: "c", folder: "Countdowns"),
+        .init(id: "x1", folder: "Countdowns/🎄 Christmas"),
+        .init(id: "x2", folder: "Countdowns/🎄 Christmas"),
+        .init(id: "v", folder: "Videos"),
+    ]
+
+    @Test func christmasCountdownsFromDecemberFirstTo24th() {
+        #expect(CountdownRotation.isChristmasSeason("2026-12-01"))
+        #expect(CountdownRotation.isChristmasSeason("2026-12-24"))
+        #expect(!CountdownRotation.isChristmasSeason("2026-12-25"))
+        #expect(!CountdownRotation.isChristmasSeason("2026-11-30"))
+        #expect(Set(CountdownRotation.pool(videos, day: "2026-12-06").map(\.id)) == ["x1", "x2"])
+        #expect(Set(CountdownRotation.pool(videos, day: "2026-12-27").map(\.id)) == ["a", "b", "c"])
+        #expect(Set(CountdownRotation.pool(videos, day: "2027-03-07").map(\.id)) == ["a", "b", "c"])
+    }
+
+    @Test func withNoChristmasPackDecemberUsesTheRest() {
+        let plain = videos.filter { !$0.id.hasPrefix("x") }
+        #expect(Set(CountdownRotation.pool(plain, day: "2026-12-06").map(\.id)) == ["a", "b", "c"])
+        #expect(CountdownRotation.pick(planID: "p", day: "2026-12-06", videos: []) == nil)
+    }
+
+    @Test func thePickIsTheSameEveryTimeAndAvoidsRecentOnes() {
+        let first = CountdownRotation.pick(planID: "plan-1", day: "2027-01-10", videos: videos)
+        #expect(first == CountdownRotation.pick(planID: "plan-1", day: "2027-01-10", videos: videos))
+        #expect(["a", "b", "c"].contains(first ?? ""))
+        let avoiding = CountdownRotation.pick(planID: "plan-1", day: "2027-01-10", videos: videos, recent: [first!])
+        #expect(avoiding != first)
+        // Every one used lately: still picks one.
+        #expect(CountdownRotation.pick(planID: "plan-1", day: "2027-01-10", videos: videos, recent: ["a", "b", "c"]) != nil)
+        // Different plans spread across the videos.
+        let picks = Set((0 ..< 30).compactMap { CountdownRotation.pick(planID: "plan-\($0)", day: "2027-01-10", videos: videos) })
+        #expect(picks.count == 3)
+    }
+
+    @Test func onlyUpcomingPlansWithAnEmptyCountdownGetOne() {
+        var countdown = ServiceItem(id: "cd", itemKind: .media, name: "Countdown", refId: "")
+        countdown.isCountdown = true
+        var plan = Service(id: "p", name: "Sunday", serviceDate: "2026-12-06", items: [countdown])
+        #expect(CountdownRotation.needsVideo(plan, today: "2026-12-01") == "cd")
+        #expect(CountdownRotation.needsVideo(plan, today: "2026-12-07") == nil)
+        plan.items[0].refId = "chosen"
+        #expect(CountdownRotation.needsVideo(plan, today: "2026-12-01") == nil)
+        plan.items[0].refId = ""
+        plan.isTemplate = true
+        #expect(CountdownRotation.needsVideo(plan, today: "2026-12-01") == nil)
+    }
+
+    @Test func recentMeansThePlansWithinFourWeeks() {
+        func plan(_ id: String, _ day: String, _ video: String) -> Service {
+            var countdown = ServiceItem(id: "cd-" + id, itemKind: .media, name: "Countdown", refId: video)
+            countdown.isCountdown = true
+            return Service(id: id, name: id, serviceDate: day, items: [countdown])
+        }
+        let me = plan("me", "2026-12-06", "")
+        let plans = [me, plan("a", "2026-11-29", "v1"), plan("b", "2026-12-27", "v2"), plan("c", "2027-01-31", "v3"), plan("d", "2026-12-13", "")]
+        #expect(CountdownRotation.recentVideos(around: me, in: plans) == ["v1", "v2"])
+    }
+}

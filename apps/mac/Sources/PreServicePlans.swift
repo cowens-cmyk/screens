@@ -133,6 +133,30 @@ extension AppModel {
                 }
             }
         }
+        pickCountdownVideos(for: upcoming.map(\.id))
+    }
+
+    /// Gives each upcoming plan whose countdown has no video one from Media ›
+    /// Countdowns (CountdownRotation): at random, a Christmas one December
+    /// 1–24, and not one the plans around it already use if others are left.
+    /// A video picked by hand is never changed.
+    func pickCountdownVideos(for planIDs: [String]) {
+        let today = ScheduleMath.localDayString(Date(), calendar: .current)
+        let plans = planIDs.compactMap { resident.services.value($0) }
+        let waiting = plans.compactMap { plan in CountdownRotation.needsVideo(plan, today: today).map { (plan, $0) } }
+        guard !waiting.isEmpty else { return }
+        let videos = entries(in: .media).compactMap { entry -> CountdownRotation.Video? in
+            guard ServiceCountdown.isCountdownFolder(entry.subkind), media(entry.id)?.mediaKind == .video else { return nil }
+            return CountdownRotation.Video(id: entry.id, folder: entry.subkind)
+        }
+        guard !videos.isEmpty else { return }
+        let all = resident.services.values.filter { $0.isTemplate != true }
+        for (plan, itemID) in waiting {
+            let recent = CountdownRotation.recentVideos(around: plan, in: all)
+            guard let pick = CountdownRotation.pick(
+                planID: plan.id, day: plan.serviceDate, videos: videos, recent: recent) else { continue }
+            setCountdownVideo(pick, itemID: itemID, planID: plan.id)
+        }
     }
 
     // MARK: Hope Students' Transition
