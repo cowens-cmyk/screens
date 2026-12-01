@@ -155,3 +155,26 @@ struct CountdownRotationTests {
     let bar = try #require(sweep.file("TopBar.swift")).text
     #expect(bar.contains("TopBarLevelsCell(mixer: controls.mixer)"))
 }
+
+/// The stage's Clock layout: the time, big, with its label.
+@Test func theClockLayoutIsTheTime() {
+    let layout = ConfidenceLayoutTemplate.clock.make(name: "Stage — Clock")
+    #expect(layout.objects.count == 2)
+    #expect(layout.objects.contains { $0.textLink?.source == TextSourceKind.clock })
+}
+
+/// A double-click in the media bin takes over every screen: everything
+/// visual comes down, the media goes up in front, a video that plays once
+/// fades to black at its end and leaves the stage on the clock.
+@Test func aDoubleClickTakesOverTheScreens() throws {
+    let sweep = try SourceSweep.app()
+    let bin = try #require(sweep.file("MediaLibraryView.swift")).text
+    #expect(bin.contains(".simultaneousGesture(TapGesture(count: 2).onEnded { takeOver(entry) })"))
+    let controls = try #require(sweep.file("ServiceControls.swift")).text
+    #expect(controls.contains("let visual: [LayerKind] = [.slide, .loopingVideos, .stillGraphics, .videos, .videoInput]"))
+    #expect(controls.contains("item.classification = .foreground"))
+    #expect(controls.contains("if playsOnce { item.endAction = .fadeToBlack }"))
+    #expect(controls.contains("ShowSetup.shared.stageLayoutOverride = StageLayouts.clockID"))
+    let stage = try #require(sweep.file("StageDisplay.swift")).text
+    #expect(stage.contains("case clockID: clockFallback"))
+}

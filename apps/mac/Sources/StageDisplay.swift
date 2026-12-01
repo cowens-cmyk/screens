@@ -39,6 +39,9 @@ enum StageLayouts {
     /// Not a layout: a slide's stage choice that shows the audience screen
     /// (right-click › Show on Stage Display).
     static let audienceID = "screens.stage.audience"
+    /// The time, big: what the stage shows after a video double-clicked in
+    /// the media bin has run out.
+    static let clockID = "screens.stage.clock"
 
     /// The layout a mode shows. Mirror has none; its editor entry point opens
     /// the worship layout.
@@ -57,6 +60,7 @@ enum StageLayouts {
         case videoID: .video
         case preServiceID: .preService
         case announcementsID: .announcements
+        case clockID: .clock
         default: .worship
         }
     }
@@ -67,6 +71,7 @@ enum StageLayouts {
         case videoID: "Stage — Video"
         case preServiceID: "Stage — Before Service"
         case announcementsID: "Stage — Announcements"
+        case clockID: "Stage — Clock"
         default: "Stage — Worship"
         }
     }
@@ -86,6 +91,7 @@ enum StageLayouts {
     /// it, so the stand-in is what they show.
     static let preServiceFallback = make(preServiceID)
     static let announcementsFallback = make(announcementsID)
+    static let clockFallback = make(clockID)
 
     static func fallback(for id: String) -> ConfidenceLayout {
         switch id {
@@ -93,6 +99,7 @@ enum StageLayouts {
         case videoID: videoFallback
         case preServiceID: preServiceFallback
         case announcementsID: announcementsFallback
+        case clockID: clockFallback
         default: worshipFallback
         }
     }
