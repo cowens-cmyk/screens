@@ -4211,10 +4211,31 @@
           "items": {
             "$ref": "#/components/schemas/MediaCategoryDefinition"
           }
+        },
+        "packCovers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/PackCover"
+          }
         }
       },
       "required": [
         "id"
+      ]
+    },
+    "PackCover": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "type": "string"
+        },
+        "mediaId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "folder",
+        "mediaId"
       ]
     },
     "MediaCategoryDefinition": {

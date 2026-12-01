@@ -4990,6 +4990,24 @@
           "name": "mediaCategories",
           "type": "list:MediaCategoryDefinition",
           "optional": true
+        },
+        {
+          "name": "packCovers",
+          "type": "list:PackCover",
+          "optional": true
+        }
+      ]
+    },
+    "PackCover": {
+      "kind": "record",
+      "fields": [
+        {
+          "name": "folder",
+          "type": "string"
+        },
+        {
+          "name": "mediaId",
+          "type": "string"
         }
       ]
     },

@@ -16,8 +16,8 @@ private struct Item {
     #expect(BackgroundPacks.pack(ofFolder: "Worship Backgrounds/Christmas/2024") == "Christmas", "deeper folders belong to the pack")
     #expect(BackgroundPacks.pack(ofFolder: "worship backgrounds/Blossom") == "Blossom", "a category folder made by hand")
     #expect(BackgroundPacks.pack(ofFolder: "Worship Backgrounds") == nil, "the top of the category")
-    #expect(BackgroundPacks.pack(ofFolder: "Videos/Blossom") == nil, "only Worship Backgrounds has packs")
-    #expect(BackgroundPacks.pack(ofFolder: "Countdowns/2026") == nil)
+    #expect(BackgroundPacks.pack(ofFolder: "Videos/Blossom") == nil, "only Worship Backgrounds and Countdowns have packs")
+    #expect(BackgroundPacks.pack(ofFolder: "Countdowns/2026") == "2026", "Countdowns has packs too")
     #expect(BackgroundPacks.pack(ofFolder: nil) == nil)
     #expect(BackgroundPacks.pack(ofFolder: "") == nil)
     #expect(BackgroundPacks.pack(ofFolder: "Backgrounds/Worship Backgrounds/Blossom") == nil, "only the top folder is the category")
@@ -192,15 +192,16 @@ struct BackgroundPackFolderTests {
     }
 }
 
-/// The media bin's side of packs: folders dropped on Worship Backgrounds
+/// The media bin's side of packs: folders dropped on Worship Backgrounds (or Countdowns)
 /// become packs, the folder is read off the main thread, and nothing that
 /// changes a pack is open to a run-only volunteer.
 @Test func theMediaBinMakesPacksFromFoldersAndLocksThemInRunOnly() throws {
     let sweep = try SourceSweep.app()
     let bin = try #require(sweep.file("MediaLibraryView.swift")).text
-    #expect(bin.contains("case .category(.worshipBackgrounds):\n            if let pack {\n                await model.importIntoPack(urls, pack: pack)"))
+    #expect(bin.contains("case .category(let category) where BackgroundPacks.holdsPacks(category):\n            if let pack {\n                await model.importIntoPack(urls, pack: pack, in: category)"))
     #expect(bin.contains("let split = BackgroundPackImport.split(urls)"))
-    #expect(bin.contains("await model.importBackgroundPacks(split.folders)"))
+    #expect(bin.contains("await model.importBackgroundPacks(split.folders, in: category)"))
+    #expect(bin.contains("draggablePayload(runOnly || picking != nil ? nil : BackgroundPacks.dragPayload"), "only someone who can change packs drags one")
     #expect(bin.contains("enabled: !runOnly && picking == nil,"), "a pack's tile takes drops only from someone who can change it")
     #expect(bin.contains("if !runOnly {\n            Divider()\n            Button(\"Rename Pack…\")"))
     #expect(bin.contains("packMenu(for: entry, packs: packs)"), "the packs are listed once per pass, not per tile")
