@@ -86,6 +86,26 @@ import Testing
         #expect(kept.presentation.shepherdSongId == "s1")
     }
 
+    @Test func wordsFromAnEarlierChartFollowTheChart() throws {
+        // Built from a chart whose band directions were read as lyrics, and
+        // never edited in Screens: those words go, it isn't "kept".
+        let s = song()
+        let made = try #require(ShepherdSongImport.presentation(song: s, arrangement: s.arrangements.first))
+        var old = made
+        let first = try #require(old.slides.firstIndex { $0.objects.contains { $0.objectKind == .text && !$0.text.isEmpty } })
+        var cue = old.slides[first]
+        let object = try #require(cue.objects.firstIndex { $0.objectKind == .text })
+        cue.id = "cue"
+        cue.objects[object].text = "Strings vamp swell into Instrumental"
+        cue.objects[object].chords = []
+        old.slides.append(cue)
+        old.shepherdChartHash = "older"
+        old.shepherdImportHash = ShepherdSongImport.fingerprint(old)
+        #expect(ShepherdLibrarySync.action(for: old, chart: made) == .rebuild)
+        let rebuilt = ShepherdLibrarySync.rebuilt(old, with: made)
+        #expect(ShepherdLibrarySync.wordsOnlyIn(rebuilt, notIn: made).isEmpty)
+    }
+
     @Test func matchingPrefersTheLinkAndNeverTakesAnotherSongsCopy() throws {
         let s = song()
         var linked = try #require(ShepherdSongImport.presentation(song: s, arrangement: s.arrangements.first))
