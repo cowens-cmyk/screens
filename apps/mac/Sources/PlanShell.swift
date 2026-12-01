@@ -1367,7 +1367,10 @@ struct PlanShell: View {
         let day = model.slideBuilding.serviceDay
         // Item counts too: a re-sync that adds an item after the Walkout
         // moves it back to the end.
-        return current.upcoming.map { "\($0.id):\($0.items.count)" } + ["|"] + current.templates.map(\.id)
+        // And the day: a plan coming within a week gets its countdown video
+        // (CountdownRotation).
+        return [ScheduleMath.localDayString(Date(), calendar: .current)]
+            + current.upcoming.map { "\($0.id):\($0.items.count)" } + ["|"] + current.templates.map(\.id)
             + ["|", day?.preServicePresentationId ?? "", day?.transitionPresentationId ?? "",
                day?.walkoutPresentationId ?? ""]
     }

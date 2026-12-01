@@ -136,7 +136,7 @@ extension AppModel {
         pickCountdownVideos(for: upcoming.map(\.id))
     }
 
-    /// Gives each upcoming plan whose countdown has no video one from Media ›
+    /// Gives each plan in the coming week whose countdown has no video one from Media ›
     /// Countdowns (CountdownRotation): at random, a Christmas one December
     /// 1–24, and not one the plans around it already use if others are left.
     /// A video picked by hand is never changed.

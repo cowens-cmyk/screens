@@ -92,7 +92,9 @@ struct CountdownRotationTests {
         countdown.isCountdown = true
         var plan = Service(id: "p", name: "Sunday", serviceDate: "2026-12-06", items: [countdown])
         #expect(CountdownRotation.needsVideo(plan, today: "2026-12-01") == "cd")
+        #expect(CountdownRotation.needsVideo(plan, today: "2026-12-06") == "cd")
         #expect(CountdownRotation.needsVideo(plan, today: "2026-12-07") == nil)
+        #expect(CountdownRotation.needsVideo(plan, today: "2026-11-28") == nil, "more than a week out: not yet")
         plan.items[0].refId = "chosen"
         #expect(CountdownRotation.needsVideo(plan, today: "2026-12-01") == nil)
         plan.items[0].refId = ""
