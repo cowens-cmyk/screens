@@ -87,8 +87,12 @@ public enum ShepherdLibrarySync {
 
     public static func action(for existing: Presentation?, chart: Presentation) -> Action {
         guard let existing else { return .create }
+        // Words only an earlier Shepherd chart had (a song still exactly as
+        // it was imported) follow the chart; only words typed in Screens
+        // are kept.
+        let asImported = existing.shepherdImportHash.map { $0 == ShepherdSongImport.fingerprint(existing) } ?? false
         let extra = wordsOnlyIn(existing, notIn: chart)
-        if extra.count >= keptWordsThreshold { return .keepWords(onlyInScreens: extra) }
+        if !asImported, extra.count >= keptWordsThreshold { return .keepWords(onlyInScreens: extra) }
         if rebuilt(existing, with: chart).slides == existing.slides,
            existing.defaultArrangementId == chart.defaultArrangementId,
            existing.shepherdChartHash == chart.shepherdChartHash,
