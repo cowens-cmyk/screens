@@ -121,3 +121,10 @@ struct CountdownRotationTests {
     #expect(bin.contains(".overlay(alignment: .bottomLeading) {\n                if item?.playsLooping == true {"))
     #expect(!bin.contains(".overlay(alignment: .topTrailing) {\n                if item?.playsLooping == true {"))
 }
+
+/// Choose Thumbnail… uses the id the import hands back: looking the new
+/// picture up in the library right after the import missed it.
+@Test func aChosenThumbnailIsTheImportedPicture() throws {
+    let model = try #require(SourceSweep.app().file("BackgroundPacksModel.swift")).text
+    #expect(model.contains("if let added = await importFiles([url], placement: placement).first {"))
+}

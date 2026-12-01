@@ -96,12 +96,21 @@ extension AppModel {
     /// Media › Pack Thumbnails (outside every category, so it never shows up
     /// as a background), then chosen.
     func importPackCover(_ url: URL, forPackFolder folder: String) async {
-        let before = Set(entries(in: .media).map(\.id))
         let placement = LibraryHome.Placement.drive(
             viewing: LibraryHome.Viewed(kind: .media, area: .team, path: Self.packThumbnailsFolder))
-        await importFiles([url], placement: placement)
-        let added = entries(in: .media).first { !before.contains($0.id) && $0.subkind == Self.packThumbnailsFolder }
-        if let added { setPackCover(added.id, forPackFolder: folder) }
+        // The import hands back the new picture's id; the library's list
+        // catches up a moment later, so it isn't looked for there.
+        if let added = await importFiles([url], placement: placement).first {
+            setPackCover(added, forPackFolder: folder)
+            return
+        }
+        // Already in the library (the same file chosen before): that one.
+        let name = url.deletingPathExtension().lastPathComponent
+        if let existing = entries(in: .media).first(where: {
+            $0.name == name && media($0.id)?.mediaKind == .image
+        }) {
+            setPackCover(existing.id, forPackFolder: folder)
+        }
     }
 
     static let packThumbnailsFolder = "Pack Thumbnails"
