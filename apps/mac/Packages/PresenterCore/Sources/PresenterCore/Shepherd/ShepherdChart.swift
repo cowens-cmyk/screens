@@ -68,6 +68,11 @@ public struct ShepherdChart: Equatable, Sendable {
     /// and second ending, is read); 1 otherwise. The chart hash carries it,
     /// so only the songs whose slides change are imported again.
     public internal(set) var revision = 1
+    /// True when the chart has band directions on lines of their own
+    /// ("(Piano and Pad, softly)", "(Build at last bar)"). They are left off
+    /// the slides; the chart hash carries this, so songs once built with
+    /// them as lyrics are built again.
+    public internal(set) var hasPerformanceNotes = false
 
     public init() {}
 
@@ -92,6 +97,7 @@ public struct ShepherdChart: Equatable, Sendable {
         var verseCount = 0
         var preamble: [String] = []
         var lastEnding: String?
+        var lastSung: String?
 
         func close() {
             guard var section = current else { return }
@@ -166,6 +172,10 @@ public struct ShepherdChart: Equatable, Sendable {
                 continue
             }
             if ChordChartImport.isFooterLine(line) { continue }
+            if Self.isPerformanceNote(line, after: lastSung) {
+                chart.hasPerformanceNotes = true
+                continue
+            }
             // Title and artist lines above the first heading aren't lyrics.
             if current == nil, hasHeadings, chart.sections.isEmpty, ChordMath.extractLine(line).chords.isEmpty {
                 preamble.append(line)
@@ -190,6 +200,7 @@ public struct ShepherdChart: Equatable, Sendable {
             }
             lastEnding = nil
             current?.pending.append(line)
+            lastSung = line
         }
         close()
         if !preamble.isEmpty {
@@ -430,6 +441,27 @@ public struct ShepherdChart: Equatable, Sendable {
             return Heading(name: String(name.dropFirst(7)), repeatCount: repeatCount, notes: notes)
         }
         return Heading(name: name, repeatCount: repeatCount, notes: notes)
+    }
+
+    /// A band direction on a line of its own: the whole line in parentheses,
+    /// no chords ("(Piano and Pad, softly)", "(4 bars)"). Not when it echoes
+    /// the line sung just before it ("Holy" then "(Holy)"): that is sung.
+    static func isPerformanceNote(_ line: String, after previous: String?) -> Bool {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard trimmed.hasPrefix("("), trimmed.hasSuffix(")"), trimmed.count > 2 else { return false }
+        let inner = trimmed.dropFirst().dropLast()
+        guard !inner.contains(where: { "()[]".contains($0) }) else { return false }
+        func words(_ text: Substring) -> [String] {
+            text.lowercased().components(separatedBy: CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "'’")).inverted)
+                .filter { !$0.isEmpty }
+        }
+        let said = words(inner)
+        guard !said.isEmpty else { return false }
+        if let previous {
+            let sung = Set(words(Substring(ChordMath.extractLine(previous).text)))
+            if said.allSatisfy(sung.contains) { return false }
+        }
+        return true
     }
 
     private static func repeatNumber(_ text: String) -> Int? {
