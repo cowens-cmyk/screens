@@ -86,10 +86,15 @@ public enum CountdownRotation {
         return Int(date.timeIntervalSince1970 / 86_400)
     }
 
-    /// Whether a plan should be given a video now: an upcoming plan (not a
-    /// template) whose countdown has none.
+    /// How many days ahead a plan gets its video: a week, so countdowns
+    /// added in the meantime (a new Christmas one) still come round.
+    public static let daysAhead = 7
+
+    /// The countdown item to give a video now: an upcoming plan (not a
+    /// template) within a week whose countdown has none.
     public static func needsVideo(_ plan: Service, today: String) -> String? {
         guard plan.isTemplate != true, plan.serviceDate >= today,
+              let start = dayNumber(today), let day = dayNumber(plan.serviceDate), day - start <= daysAhead,
               let item = ServiceCountdown.item(in: plan), item.refId.isEmpty
         else { return nil }
         return item.id
