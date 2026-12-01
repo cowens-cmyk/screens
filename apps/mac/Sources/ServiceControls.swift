@@ -37,7 +37,12 @@ final class ServiceControls {
 
     private var transitionResweepScheduled = false
 
+    /// The screens' controls, for the media bin's double-click (it is shown
+    /// in several places that don't all hold them). One per app.
+    @ObservationIgnored static weak var current: ServiceControls?
+
     init(appModel: AppModel, render: RenderContext) {
+        defer { Self.current = self }
         self.appModel = appModel
         self.render = render
         self.blobs = try? BlobStore(libraryRoot: appModel.client.rootURL)
@@ -1644,6 +1649,7 @@ final class ServiceControls {
             // Cleared or replaced: apply() already ended its hold.
             mediaEndPoll?.invalidate()
             mediaEndPoll = nil
+            if takeoverMediaID == id { takeoverMediaID = nil }
             return
         }
         guard let transport = render.media.transport(id: id), !transport.isLooping,
@@ -1651,6 +1657,12 @@ final class ServiceControls {
         mediaEndPoll?.invalidate()
         mediaEndPoll = nil
         if screenVideoID == id { screenVideoEnded() }
+        // A double-clicked video ran out: the stage shows the time until
+        // the next thing goes up (StageLayouts.clockID).
+        if takeoverMediaID == id {
+            takeoverMediaID = nil
+            ShowSetup.shared.stageLayoutOverride = StageLayouts.clockID
+        }
         guard action == .stop || action == .fadeToBlack else { return }
         endedPlanMediaItemID = mediaFireContexts[id]
         state.clear(layer: layer, atHostTime: CACurrentMediaTime())
@@ -1658,6 +1670,53 @@ final class ServiceControls {
             ? SceneTransition(kind: .dissolve, duration: 1.0)
             : SceneTransition(kind: .cut, duration: 0)
         apply()
+    }
+
+    // MARK: Taking over the screens
+
+    /// The video double-clicked in the media bin, while it plays.
+    private(set) var takeoverMediaID: String?
+
+    /// A video or picture double-clicked in the media bin takes over every
+    /// screen: the slides and every other picture come down, and it goes up
+    /// in front, on the audience screens and the side TVs.
+    ///
+    /// - A video that plays once: the livestream shows it full screen while
+    ///   it plays and nothing over the camera after (StreamRouter); the
+    ///   stage shows it with the time left (the Video layout). At its end it
+    ///   fades to black and the stage shows the clock, until the next thing
+    ///   goes up.
+    /// - A picture or a looping video stays up; the livestream shows it
+    ///   full screen until the next plan item.
+    ///
+    /// Alerts and music are left as they are.
+    func takeOver(mediaItem: MediaItem) {
+        guard !appModel.isMediaFileMissing(mediaItem) else {
+            mediaFileMissing(mediaItem)
+            return
+        }
+        cancelAutoAdvance()
+        settlePending()
+        let visual: [LayerKind] = [.slide, .loopingVideos, .stillGraphics, .videos, .videoInput]
+        stashExitTransition(for: visual)
+        let now = CACurrentMediaTime()
+        for layer in visual { state.clear(layer: layer, atHostTime: now) }
+        if state.liveSlide == nil {
+            setLivePlace(nil, nil)
+            refreshNextSlide()
+        }
+
+        var item = mediaItem
+        item.classification = .foreground
+        let playsOnce = item.mediaKind == .video && !item.playsLooping
+        if playsOnce { item.endAction = .fadeToBlack }
+        let setup = ShowSetup.shared
+        setup.stageHoldsThroughVideos = false
+        setup.stageLayoutOverride = nil
+        takeoverMediaID = playsOnce ? item.id : nil
+        fire(mediaItem: item, loopsOverride: playsOnce ? false : nil)
+        if !playsOnce { setup.streamMode = .fullScreen }
+        DiagnosticsStore.shared.note("media.takeover", detail: mediaItem.name)
     }
 
     func dismissOverlay(id: String) {

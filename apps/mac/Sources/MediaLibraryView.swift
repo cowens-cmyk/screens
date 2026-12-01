@@ -858,6 +858,9 @@ struct MediaLibraryView: View {
                     }
                 }
                 .onTapGesture { selectedID = entry.id }
+                // A double-click puts it up full screen on every screen
+                // (ServiceControls.takeOver). Presenting, so Run-Only too.
+                .simultaneousGesture(TapGesture(count: 2).onEnded { takeOver(entry) })
                 // Dropped on the plan or a slide it changes them, so not in Run-Only.
                 .draggablePayload(runOnly ? nil : entry.id)
                 .contextMenu { menu(entry, packs: packs) }
@@ -924,6 +927,11 @@ struct MediaLibraryView: View {
             Divider()
             Button("Delete…", role: .destructive) { requestDelete(entry) }
         }
+    }
+
+    private func takeOver(_ entry: LibraryIndex.Entry) {
+        guard entry.kind == .media, let item = model.media(entry.id) else { return }
+        ServiceControls.current?.takeOver(mediaItem: item)
     }
 
     private func requestDelete(_ entry: LibraryIndex.Entry) {

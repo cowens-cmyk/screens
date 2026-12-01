@@ -13,6 +13,8 @@ public enum ConfidenceLayoutTemplate: String, CaseIterable, Sendable {
     case preService
     /// The announcements: their 90 seconds, the time, and what the room sees.
     case announcements
+    /// The time, big, and nothing else.
+    case clock
 
     /// The built-in timers Service Tracking makes from the day's service
     /// times. The Before Service layout shows Until Service; any layout can
@@ -29,6 +31,7 @@ public enum ConfidenceLayoutTemplate: String, CaseIterable, Sendable {
         case .video: "Video"
         case .preService: "Before Service"
         case .announcements: "Announcements"
+        case .clock: "Clock"
         }
     }
 
@@ -45,6 +48,7 @@ public enum ConfidenceLayoutTemplate: String, CaseIterable, Sendable {
         case .video: Self.video(name: name)
         case .preService: Self.preService(name: name)
         case .announcements: Self.announcements(name: name)
+        case .clock: Self.clock(name: name)
         }
     }
 
@@ -583,6 +587,15 @@ public enum ConfidenceLayoutTemplate: String, CaseIterable, Sendable {
                 shown(clock, whenTimer: .isNotRunning),
             ]
         )
+    }
+
+    /// The time, as big as the stage takes it.
+    static func clock(name: String) -> ConfidenceLayout {
+        var clock = linked("Clock", .clock, x: 60, y: 250, width: 1800, height: 700,
+                           size: 420, color: white, tabular: true, shrink: true, minSize: 120,
+                           clockFormat: "h:mm")
+        clock.textStyle?.fontName = "HelveticaNeue-Bold"
+        return ConfidenceLayout(id: UUID().uuidString, name: name, objects: [label("TIME", y: 170), clock])
     }
 
     /// The Before Service layout as it was made until November 2026: how
