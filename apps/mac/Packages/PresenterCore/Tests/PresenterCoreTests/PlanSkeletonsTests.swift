@@ -58,6 +58,13 @@ struct PlanSkeletonsTests {
         #expect(shepherd.items.map(\.id) == ["sh", "cd"])
     }
 
+    @Test func wednesdaysMarkedOffInScreensHaveNoStudentsNight() {
+        let off: Set<String> = ["2026-12-23", "2026-12-30"]
+        #expect(!PlanSkeletons.studentsMeet(on: "2026-12-23", events: [], offDays: off))
+        #expect(!PlanSkeletons.studentsMeet(on: "2026-12-30T18:30:00", events: [], offDays: off))
+        #expect(PlanSkeletons.studentsMeet(on: "2026-12-16", events: [], offDays: off))
+    }
+
     @Test func studentsMeetOnWednesdaysTheCalendarLeavesFree() {
         func event(_ title: String, _ start: String, _ end: String? = nil, allDay: Bool = false) -> WebsiteEvent {
             WebsiteEvent(slug: title, title: title, baseTitle: title, cancelled: false, startDate: start,

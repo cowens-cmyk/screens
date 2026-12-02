@@ -2849,8 +2849,9 @@ public struct WebsiteEventSettings: Codable, Sendable, Equatable {
     public var preServiceEnabled: Bool?
     public var studentsEnabled: Bool?
     public var replacements: [WebsiteEventReplacement]?
+    public var studentsOff: [String]?
 
-    public init(enabled: Bool? = nil, windowDays: Int? = nil, removeAtEnd: Bool? = nil, hidden: [String]? = nil, preServiceEnabled: Bool? = nil, studentsEnabled: Bool? = nil, replacements: [WebsiteEventReplacement]? = nil) {
+    public init(enabled: Bool? = nil, windowDays: Int? = nil, removeAtEnd: Bool? = nil, hidden: [String]? = nil, preServiceEnabled: Bool? = nil, studentsEnabled: Bool? = nil, replacements: [WebsiteEventReplacement]? = nil, studentsOff: [String]? = nil) {
         self.enabled = enabled
         self.windowDays = windowDays
         self.removeAtEnd = removeAtEnd
@@ -2858,6 +2859,7 @@ public struct WebsiteEventSettings: Codable, Sendable, Equatable {
         self.preServiceEnabled = preServiceEnabled
         self.studentsEnabled = studentsEnabled
         self.replacements = replacements
+        self.studentsOff = studentsOff
     }
 }
 

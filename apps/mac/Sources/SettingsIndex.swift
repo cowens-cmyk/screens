@@ -409,6 +409,11 @@ enum SettingsIndex {
             caption: "The Hope Students events in Students Hang Time now. Don't show leaves out a weekly one such as the Gathering; Picture › Choose… shows a picture of your own instead.",
             keywords: "website students events list hide don't show gathering weekly picture replace own graphic"),
         SettingsEntry(
+            id: "website.studentsOff", category: .integrations, tab: .website,
+            title: "Wednesdays Hope Students doesn't meet",
+            caption: "No students plan is made for these Wednesdays, whatever the website says. A plan already made isn't removed.",
+            keywords: "students youth wednesday off no gathering skip cancel break holiday christmas plan"),
+        SettingsEntry(
             id: "api.enabled", category: .integrations, tab: .remote,
             title: "Local API",
             caption: "Serves the REST and WebSocket API on this Mac and announces it on the local network.",

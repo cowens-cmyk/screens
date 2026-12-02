@@ -154,6 +154,8 @@ final class ShepherdSync {
             // from the students calendar on hopejc.org. Unread, every
             // Wednesday counts, so no night is missed.
             let studentsEvents = await Self.studentsCalendar()
+            // Wednesdays marked off in Settings › Website, church-wide.
+            let studentsOff = Set(model.slideBuilding.websiteEvents?.studentsOff ?? [])
             for (index, plan) in plans.enumerated() {
                 let existing = model.resident.services.values.first {
                     $0.origin == ShepherdPlanSync.origin && $0.mxuPlanHexId == plan.id
@@ -180,7 +182,7 @@ final class ShepherdSync {
                 // so, or it isn't a Wednesday) is left alone: not made, and
                 // one already here isn't touched.
                 if isMidweekPlan, !PlanSkeletons.studentsMeet(
-                    on: ShepherdPlanSync.serviceDate(for: detail), events: studentsEvents) {
+                    on: ShepherdPlanSync.serviceDate(for: detail), events: studentsEvents, offDays: studentsOff) {
                     continue
                 }
                 let hasTemplate = isMidweekPlan && ShepherdTemplatePlan.template(
@@ -256,7 +258,7 @@ final class ShepherdSync {
                 where service.origin == ShepherdPlanSync.origin && service.mxuSyncPaused != true
                     && Self.isMidweek(name: service.mxuServiceTypeName ?? "", midweek) && service.serviceDate >= from {
                     guard let planID = service.mxuPlanHexId,
-                          PlanSkeletons.studentsMeet(on: service.serviceDate, events: studentsEvents)
+                          PlanSkeletons.studentsMeet(on: service.serviceDate, events: studentsEvents, offDays: studentsOff)
                     else { continue }
                     // Laid out as a students night first when Shepherd's
                     // plan doesn't give the night itself (PlanSkeletons).

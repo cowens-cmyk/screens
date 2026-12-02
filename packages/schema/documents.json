@@ -5121,6 +5121,11 @@
           "name": "replacements",
           "type": "list:WebsiteEventReplacement",
           "optional": true
+        },
+        {
+          "name": "studentsOff",
+          "type": "list:string",
+          "optional": true
         }
       ]
     },
