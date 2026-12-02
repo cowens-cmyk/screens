@@ -712,7 +712,7 @@ struct ShowControlBar: View {
 
                 Button {
                     clearTaps += 1
-                    controls.clearAll()
+                    controls.clearEverything()
                 } label: {
                     Label("Clear All", systemImage: "xmark.circle.fill")
                         .font(.callout.weight(.semibold))

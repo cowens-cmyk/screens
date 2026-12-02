@@ -150,6 +150,10 @@ final class ShepherdSync {
 
             var created = 0, updated = 0, waiting = 0
             let preService = model.preServiceSlideshowID()
+            // When Hope Students meets (PlanSkeletons.studentsMeet): read
+            // from the students calendar on hopejc.org. Unread, every
+            // Wednesday counts, so no night is missed.
+            let studentsEvents = await Self.studentsCalendar()
             for (index, plan) in plans.enumerated() {
                 let existing = model.resident.services.values.first {
                     $0.origin == ShepherdPlanSync.origin && $0.mxuPlanHexId == plan.id
@@ -172,6 +176,13 @@ final class ShepherdSync {
                 // pre-service slideshow, Transition and Walkout; plans made
                 // once there is a template use it.
                 let isMidweekPlan = Self.isMidweek(plan.serviceType, midweek)
+                // A Wednesday Hope Students doesn't meet (the website says
+                // so, or it isn't a Wednesday) is left alone: not made, and
+                // one already here isn't touched.
+                if isMidweekPlan, !PlanSkeletons.studentsMeet(
+                    on: ShepherdPlanSync.serviceDate(for: detail), events: studentsEvents) {
+                    continue
+                }
                 let hasTemplate = isMidweekPlan && ShepherdTemplatePlan.template(
                     for: midweek, chosenID: midweekTemplateID, in: Array(model.resident.services.values)) != nil
                 if isMidweekPlan, existing.map(Self.isTemplateBuilt) ?? hasTemplate {
@@ -245,13 +256,19 @@ final class ShepherdSync {
                 where service.origin == ShepherdPlanSync.origin && service.mxuSyncPaused != true
                     && Self.isMidweek(name: service.mxuServiceTypeName ?? "", midweek) && service.serviceDate >= from {
                     guard let planID = service.mxuPlanHexId,
-                          let shaped = StudentsNight.shaping(service, planID: planID, hangTimeID: hangTime)
+                          PlanSkeletons.studentsMeet(on: service.serviceDate, events: studentsEvents)
                     else { continue }
-                    for deck in shaped.presentations where model.libraryEntry(deck.id) == nil {
+                    // Laid out as a students night first when Shepherd's
+                    // plan doesn't give the night itself (PlanSkeletons).
+                    let laidOut = PlanSkeletons.studentsNight(service, planID: planID) ?? service
+                    let shaped = StudentsNight.shaping(laidOut, planID: planID, hangTimeID: hangTime)
+                    guard laidOut != service || shaped != nil else { continue }
+                    for deck in shaped?.presentations ?? [] where model.libraryEntry(deck.id) == nil {
                         _ = try? await model.createInDrive(deck).value
                     }
                     model.updateMainService(service.id) { plan in
                         // Worked out again on the plan as the write finds it.
+                        if let laid = PlanSkeletons.studentsNight(plan, planID: planID) { plan = laid }
                         if let again = StudentsNight.shaping(plan, planID: planID, hangTimeID: hangTime) {
                             plan = again.service
                         }
@@ -378,6 +395,21 @@ final class ShepherdSync {
     // MARK: Plans built on a template (Wednesday Night)
 
     /// A plan of the Wednesday Night type, by name or id.
+    /// The students calendar on hopejc.org; empty when it can't be read.
+    static func studentsCalendar() async -> [WebsiteEvent] {
+        let request = URLRequest(
+            url: WebsiteEvents.feedURL(calendar: "students"), cachePolicy: .reloadIgnoringLocalCacheData,
+            timeoutInterval: 20)
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let events = try? WebsiteEvents.parseFeed(data)
+        else {
+            DiagnosticsStore.shared.note("students.calendar.unread", detail: "every Wednesday counts")
+            return []
+        }
+        return events
+    }
+
     static func isMidweek(_ type: ShepherdClient.ServiceType, _ midweek: String) -> Bool {
         !midweek.isEmpty && (isMidweek(name: type.name, midweek) || type.id == midweek)
     }

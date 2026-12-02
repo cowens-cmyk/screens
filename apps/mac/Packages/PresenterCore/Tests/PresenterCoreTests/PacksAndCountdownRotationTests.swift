@@ -178,3 +178,21 @@ struct CountdownRotationTests {
     let stage = try #require(sweep.file("StageDisplay.swift")).text
     #expect(stage.contains("case clockID: clockFallback"))
 }
+
+/// Clear All from the big button, the bar, the popover and F1 fades the
+/// screens to black, fades the sound, and leaves the livestream clear; the
+/// big button sits over Black in the Screens column and beside the folded
+/// strip.
+@Test func clearAllFadesEverythingAndIsAlwaysAtHand() throws {
+    let sweep = try SourceSweep.app()
+    let controls = try #require(sweep.file("ServiceControls.swift")).text
+    #expect(controls.contains("func clearEverything()"))
+    #expect(controls.contains("audio.stop(fade: Self.clearEverythingSeconds)"))
+    #expect(controls.contains("ShowSetup.shared.streamMode = .off"))
+    let panel = try #require(sweep.file("MonitorsPanel.swift")).text
+    #expect(panel.contains("ClearAllBar(controls: controls)\n                BlackBar(controls: controls)"))
+    let shell = try #require(sweep.file("PlanShell.swift")).text
+    #expect(shell.contains("ClearAllBar(controls: controls, compact: true)"))
+    let keys = try #require(sweep.file("KeyboardShortcuts.swift")).text
+    #expect(keys.contains("case .clearAll: controls.clearEverything()"))
+}

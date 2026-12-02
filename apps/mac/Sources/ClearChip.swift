@@ -77,7 +77,7 @@ struct ClearChip: View {
     private var clearAllButton: some View {
         let anyContent = controls.hasAnyClearableContent
         return Button {
-            controls.clearAll()
+            controls.clearEverything()
             open = false
         } label: {
             Text("Clear All")

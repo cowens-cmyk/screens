@@ -86,6 +86,7 @@ struct MonitorsPanel: View {
             .animation(HopeMotion.ui(reduced: reduceMotion), value: hiddenList)
             if let controls {
                 Divider()
+                ClearAllBar(controls: controls)
                 BlackBar(controls: controls)
             }
         }
@@ -427,6 +428,51 @@ struct MonitorsPanel: View {
                 .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 4))
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// The column's big Clear All (ServiceControls.clearEverything): every
+/// screen fades to black, all sound fades out, the livestream goes clear.
+/// Over Black, as wide and taller, so it's the easiest thing to hit. A live
+/// control, so run-only volunteers have it. Green while anything is up.
+struct ClearAllBar: View {
+    let controls: ServiceControls
+    var compact = false
+    private let keys = KeyMapStore.shared
+
+    var body: some View {
+        let anyContent = controls.hasAnyClearableContent
+        let key = keys.map.chords(for: .clearAll).first?.display
+        Button {
+            controls.clearEverything()
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: compact ? 13 : 14, weight: .semibold))
+                if !compact {
+                    Text("Clear All")
+                        .font(.body.weight(.bold))
+                    if let key {
+                        Text(key)
+                            .font(.caption)
+                            .foregroundStyle(anyContent ? Color.white.opacity(0.8) : Color.secondary)
+                    }
+                }
+            }
+            .foregroundStyle(anyContent ? Color.white : Color.primary)
+            .frame(maxWidth: compact ? nil : .infinity)
+            .frame(width: compact ? 44 : nil, height: compact ? 36 : 38)
+            .background(
+                anyContent ? Color.green.opacity(0.85) : Color.primary.opacity(0.09),
+                in: RoundedRectangle.standard(CornerStandard.element))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .padding(.horizontal, compact ? 0 : 12)
+        .padding(.top, compact ? 0 : 10)
+        .help("Clear All\(key.map { " (\($0))" } ?? ""): everything on the screens fades to black, all sound fades out, and the livestream goes clear.")
+        .accessibilityLabel("Clear All")
     }
 }
 

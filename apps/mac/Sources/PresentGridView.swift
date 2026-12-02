@@ -1490,6 +1490,7 @@ struct SlideGridBody: View {
         ) {
             autoAdvanceTarget = AutoAdvanceTarget(slideIDs: [slide.id], name: slide.name)
         }
+        SlideVideoEndMenu(model: model, presentationID: presentation.id, slide: slide)
         Button(presentation.autoAdvance == nil ? "Slide Show…" : "Slide Show… ✓") {
             slideShowPresented = true
         }
@@ -2304,6 +2305,14 @@ struct SlideTile: View {
 
     private var hasBadges: Bool {
         stepCount > 0 || hasAnySteps || slide.autoAdvance != nil || !actionBadges.isEmpty || slide.sourceEvent != nil
+            || videoEnd != nil
+    }
+
+    /// What the slide's video does at its end, for its badge (none while
+    /// the slide has Auto Advance timing of its own, which has its badge).
+    private var videoEnd: SlideVideoEnd.Choice? {
+        guard slide.autoAdvance == nil else { return nil }
+        return SlideVideoEndMenu.choice(for: slide, model: model)
     }
 
     private var label: some View {
@@ -2349,6 +2358,12 @@ struct SlideTile: View {
             Glyph(kind: .timers, size: 10)
                 .foregroundStyle(.secondary)
                 .tileHelp(autoAdvanceSummary(advance))
+        }
+        if let end = videoEnd {
+            Image(systemName: SlideVideoEndMenu.symbol(end))
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .tileHelp("When the video ends: \(end.title). Right-click › When Video Ends to change it.")
         }
 
         if !actionBadges.isEmpty {

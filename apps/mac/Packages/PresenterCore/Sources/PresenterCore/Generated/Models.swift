@@ -810,8 +810,9 @@ public struct Slide: Codable, Sendable, Equatable, Identifiable {
     public var sideTVsMediaId: String?
     public var stageLayoutId: String?
     public var sourceEvent: WebsiteEventTag?
+    public var videoEnd: MediaEndAction?
 
-    public init(id: String, name: String, objects: [SlideObject], background: CueMedia? = nil, backgroundFill: ObjectFill? = nil, sectionId: String? = nil, folder: String? = nil, themeSlideName: String? = nil, themeId: String? = nil, unthemed: Bool? = nil, overrideDesigns: [OverrideDesign]? = nil, actions: [SlideAction]? = nil, notes: String? = nil, autoAdvance: AutoAdvance? = nil, transition: Transition? = nil, animationOrder: [String]? = nil, buildOrder: [String]? = nil, keepWords: Bool? = nil, history: [SlideVersion]? = nil, lookPresetId: String? = nil, streamDesign: StreamDesign? = nil, sideTVsMediaId: String? = nil, stageLayoutId: String? = nil, sourceEvent: WebsiteEventTag? = nil) {
+    public init(id: String, name: String, objects: [SlideObject], background: CueMedia? = nil, backgroundFill: ObjectFill? = nil, sectionId: String? = nil, folder: String? = nil, themeSlideName: String? = nil, themeId: String? = nil, unthemed: Bool? = nil, overrideDesigns: [OverrideDesign]? = nil, actions: [SlideAction]? = nil, notes: String? = nil, autoAdvance: AutoAdvance? = nil, transition: Transition? = nil, animationOrder: [String]? = nil, buildOrder: [String]? = nil, keepWords: Bool? = nil, history: [SlideVersion]? = nil, lookPresetId: String? = nil, streamDesign: StreamDesign? = nil, sideTVsMediaId: String? = nil, stageLayoutId: String? = nil, sourceEvent: WebsiteEventTag? = nil, videoEnd: MediaEndAction? = nil) {
         self.id = id
         self.name = name
         self.objects = objects
@@ -836,6 +837,7 @@ public struct Slide: Codable, Sendable, Equatable, Identifiable {
         self.sideTVsMediaId = sideTVsMediaId
         self.stageLayoutId = stageLayoutId
         self.sourceEvent = sourceEvent
+        self.videoEnd = videoEnd
     }
 }
 

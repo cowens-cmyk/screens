@@ -1262,6 +1262,9 @@
         },
         "sourceEvent": {
           "$ref": "#/components/schemas/WebsiteEventTag"
+        },
+        "videoEnd": {
+          "$ref": "#/components/schemas/MediaEndAction"
         }
       },
       "required": [
