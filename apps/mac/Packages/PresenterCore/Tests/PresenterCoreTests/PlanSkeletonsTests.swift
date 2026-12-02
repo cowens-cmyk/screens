@@ -95,6 +95,15 @@ struct PlanSkeletonsTests {
         ])
         #expect(made.items.first { $0.id == "shcd" }?.hiddenInPresenter == true, "Shepherd's second Countdown is hidden")
         #expect(PlanSkeletons.sundaySections(made) == nil, "applied again, nothing changes")
+        // A Sunday Shepherd has barely started still shows every section.
+        var walkout = ServiceItem(id: "wo", itemKind: .presentation, name: "Walkout", refId: "w")
+        walkout.isWalkout = true
+        let sparse = Service(id: "s20", name: "", serviceDate: "2026-12-20", items: [pre, countdown, walkout])
+        let filled = try #require(PlanSkeletons.sundaySections(sparse))
+        #expect(filled.items.map(\.name) == [
+            "Pre-Service", "COUNTDOWN", "Countdown", "OPENING SONG", "WORSHIP", "MESSAGE", "CLOSING SONG", "Walkout",
+        ])
+        #expect(PlanSkeletons.sundaySections(filled) == nil)
         // A plan Shepherd gave headers keeps Shepherd's.
         var header = ServiceItem(id: "h", itemKind: .header, name: "COUNTDOWN", refId: "")
         header.mxuSourceItemId = "z"

@@ -2144,34 +2144,77 @@ private struct StickyHeader<Content: View>: View {
     let margin: CGFloat
     @ViewBuilder let content: Content
 
+    /// How far the header is pushed down to stay at the top, and how much
+    /// of its section is left below it before the next one takes over.
     @State private var stick: CGFloat = 0
+    @State private var room: CGFloat = .infinity
 
     var body: some View {
+        // Stuck, it floats as a glass pill clear of the top and the side
+        // panels. As its section runs out it lifts away, and the next item's
+        // header snaps into place: the springs run only as those flip, never
+        // per scroll frame, and the offset itself is never animated.
+        let stuck = stick > 0
+        let leaving = stuck && room < Self.handOff
         content
+            .padding(.horizontal, stuck ? 14 : 0)
+            .padding(.vertical, stuck ? 4 : 0)
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            // Only while stuck: a material held at opacity 0 still costs a
-            // blur pass.
-            .background { if stick > 0 { StuckHeaderBackdrop(margin: margin) } }
-            .offset(y: stick)
+            // Only while stuck: glass held at opacity 0 still costs a blur.
+            .background { if stuck { StuckHeaderBackdrop(margin: margin) } }
+            .padding(.horizontal, stuck ? Self.inset : 0)
+            .scaleEffect(leaving ? 0.96 : 1, anchor: .top)
+            .opacity(leaving ? 0 : 1)
+            .animation(.spring(duration: 0.25), value: leaving)
+            .animation(.spring(duration: 0.25), value: stuck)
+            .offset(y: stick + (stuck ? Self.gap : 0))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .onGeometryChange(for: CGFloat.self) { [headerHeight] proxy in
+            .onGeometryChange(for: CGPoint.self) { [headerHeight] proxy in
                 let frame = proxy.frame(in: .named(ServiceContinuousView.scrollSpace))
-                return max(0, min(-frame.minY, proxy.size.height - headerHeight))
-            } action: { stick = $0 }
+                let limit = proxy.size.height - headerHeight
+                let pushed = -frame.minY
+                return CGPoint(x: max(0, min(pushed, limit)), y: limit - pushed)
+            } action: { value in
+                if stick != value.x { stick = value.x }
+                // Only crossing the hand-off line matters, so the view isn't
+                // rewritten for every point of scroll.
+                let near = value.y < Self.handOff
+                if near != (room < Self.handOff) { room = value.y }
+            }
     }
+
+    static var inset: CGFloat { StuckPill.inset }
+    static var gap: CGFloat { StuckPill.gap }
+    static var handOff: CGFloat { StuckPill.handOff }
 }
 
+/// The stuck header pill's spacing.
+private enum StuckPill {
+    /// From each side panel, and from the top.
+    static let inset: CGFloat = 16
+    static let gap: CGFloat = 8
+    /// How much of its section is left when the pill lifts for the next.
+    static let handOff: CGFloat = 44
+}
+
+/// The stuck header's pill: Liquid Glass, a soft shadow, and behind it a
+/// fade from the top so slides scrolling under it don't show as a hard
+/// edge above it.
 private struct StuckHeaderBackdrop: View {
     let margin: CGFloat
 
     var body: some View {
-        Rectangle()
-            .fill(.regularMaterial)
-            .overlay(Color.black.opacity(0.25))
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(Color.primary.opacity(0.12)).frame(height: 1)
+        Capsule()
+            .fill(Color.black.opacity(0.18))
+            .glassEffect(.regular, in: Capsule())
+            .shadow(color: .black.opacity(0.35), radius: 10, y: 3)
+            .background(alignment: .top) {
+                LinearGradient(colors: [Color.black.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 64)
+                    .padding(.horizontal, -(margin + StuckPill.inset))
+                    .offset(y: -StuckPill.gap - 8)
+                    .allowsHitTesting(false)
             }
-            .padding(.horizontal, -margin)
             .allowsHitTesting(false)
     }
 }
