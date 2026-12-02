@@ -516,6 +516,16 @@ struct PlanShell: View {
                 let rounded = (width / 8).rounded(.down) * 8
                 if rounded != bottomBarWidth { bottomBarWidth = rounded }
             }
+            // The audio check floats over the slides, right, above this bar:
+            // it never takes the window from the operator.
+            .overlay(alignment: .bottomTrailing) {
+                if let prompt = model.audioLevelPrompt {
+                    AudioLevelCard(model: model, prompt: prompt)
+                        .padding(.trailing, ShellMetrics.inset)
+                        .alignmentGuide(.bottom) { $0[.bottom] + 52 }
+                        .transition(.opacity)
+                }
+            }
         }
     }
 

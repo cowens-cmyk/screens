@@ -2355,7 +2355,17 @@ final class ServiceControls {
         return context
     }
 
+    /// The picture filling the main screen, for the window's backdrop.
+    private var livePictureID: String? {
+        for layer in [LayerKind.videos, .stillGraphics, .loopingVideos] {
+            if let id = state.liveMedia[layer]?.mediaId, appModel.media(id) != nil { return id }
+        }
+        if let id = state.liveSlide?.slide.background?.mediaId, !id.isEmpty, appModel.media(id) != nil { return id }
+        return nil
+    }
+
     private func apply() {
+        defer { AmbientPalette.shared.follow(livePictureID, model: appModel) }
 
         let pageTurn = Paging.Turn.following(
             UserDefaults.standard.string(forKey: "transition.slide.kind").flatMap(TransitionKind.init(rawValue:)),
@@ -2623,7 +2633,7 @@ final class ServiceControls {
             return StartingVideo(
                 mediaID: mediaID, name: item.name, url: url,
                 loop: (wanted[mediaID] ?? nil) ?? item.playsLooping,
-                options: PlaybackOptions(inPoint: item.inPoint, outPoint: item.outPoint, rate: item.playRate))
+                options: PlaybackOptions(inPoint: item.inPoint, outPoint: item.outPoint, rate: item.playRate, gainDB: item.levelGainDB))
         }
         if !videos.isEmpty { startVideos(videos, seeds: seeds) }
         let starting = Set(videos.map(\.mediaID))
@@ -2673,7 +2683,7 @@ final class ServiceControls {
 
                         options: PlaybackOptions(
                             inPoint: item.inPoint, outPoint: item.outPoint,
-                            rate: item.playRate
+                            rate: item.playRate, gainDB: item.levelGainDB
                         )
                     )
                     DiagnosticsStore.shared.note("media.play.start", detail: "\(item.name) — \(prepared.summary)")

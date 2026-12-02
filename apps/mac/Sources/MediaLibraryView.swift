@@ -884,6 +884,16 @@ struct MediaLibraryView: View {
             if item?.mediaKind == .video {
                 Divider()
                 WhenItEndsMenu(model: model, mediaID: entry.id)
+                Button("Check Audio Level") {
+                    Task { await model.checkAudioLevels([entry.id], ask: true) }
+                }
+                if case .category(let category) = shown {
+                    Button("Check Audio Levels in \(category.title)") {
+                        let ids = model.entries(in: .media)
+                            .filter { MediaLibraryCategory.containing(folder: $0.subkind) == category }.map(\.id)
+                        Task { await model.checkAudioLevels(ids, ask: true) }
+                    }
+                }
             }
             Divider()
             if item != nil {
@@ -1152,6 +1162,19 @@ private struct MediaLibraryTile: View {
             }
             .aspectRatio(16 / 9, contentMode: .fit)
             .clipShape(RoundedRectangle.standard(CornerStandard.element))
+            // A video with no sound: red, bottom right, so a silent
+            // countdown is seen before it's played.
+            .overlay(alignment: .bottomTrailing) {
+                if let item, item.mediaKind == .video, model.isSilent(item) {
+                    Image(systemName: "speaker.slash.fill")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(4)
+                        .background(Color.red.opacity(0.85), in: Circle())
+                        .padding(5)
+                        .help("No sound")
+                }
+            }
             // Bottom left: the top right corner is the trash button's, which
             // sat on top of this and was hard to hit.
             .overlay(alignment: .bottomLeading) {

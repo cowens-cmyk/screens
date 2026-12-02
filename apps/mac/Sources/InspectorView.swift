@@ -203,6 +203,7 @@ struct MediaSettingsSheet: View {
             }
             .padding(12)
             Divider()
+            AudioLevelSection(model: model, mediaID: mediaID)
             if let entry = model.indexEntry(mediaID) {
                 InspectorView(model: model, entry: entry)
             }

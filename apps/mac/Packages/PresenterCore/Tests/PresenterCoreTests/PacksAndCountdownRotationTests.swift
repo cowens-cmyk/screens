@@ -79,6 +79,17 @@ struct CountdownRotationTests {
         #expect(!CountdownRotation.pool(all, day: "2026-12-06").map(\.id).contains("m"))
     }
 
+    @Test func silentCountdownsArePassedOver() {
+        let videos: [CountdownRotation.Video] = [
+            .init(id: "loud", folder: "Countdowns"), .init(id: "mute", folder: "Countdowns", silent: true),
+        ]
+        for n in 0 ..< 20 {
+            #expect(CountdownRotation.pick(planID: "p\(n)", day: "2027-01-10", videos: videos) == "loud")
+        }
+        // Only silent ones: still one is picked (and warned about).
+        #expect(CountdownRotation.pick(planID: "p", day: "2027-01-10", videos: [videos[1]]) == "mute")
+    }
+
     @Test func withNoChristmasPackDecemberUsesTheRest() {
         let plain = videos.filter { !$0.id.hasPrefix("x") }
         #expect(Set(CountdownRotation.pool(plain, day: "2026-12-06").map(\.id)) == ["a", "b", "c"])
@@ -195,4 +206,18 @@ struct CountdownRotationTests {
     #expect(shell.contains("ClearAllBar(controls: controls, compact: true)"))
     let keys = try #require(sweep.file("KeyboardShortcuts.swift")).text
     #expect(keys.contains("case .clearAll: controls.clearEverything()"))
+}
+
+/// Every imported video is measured and the audio check asks about one far
+/// from −16 LUFS or a countdown with no sound; leveling is a gain applied in
+/// the video's audio tap, never a change to the file.
+@Test func importsAreMeasuredAndLevelingIsAGain() throws {
+    let sweep = try SourceSweep.app()
+    let model = try #require(sweep.file("AppModel.swift")).text
+    #expect(model.contains("if !ids.isEmpty { Task { await self.checkAudioLevels(ids, ask: true) } }"))
+    let check = try #require(sweep.file("AudioLevelCheck.swift")).text
+    #expect(check.contains("media.levelGainDB = gain"))
+    #expect(check.contains("Task.detached(priority: .background)"))
+    let controls = try #require(sweep.file("ServiceControls.swift")).text
+    #expect(controls.contains("gainDB: item.levelGainDB"))
 }

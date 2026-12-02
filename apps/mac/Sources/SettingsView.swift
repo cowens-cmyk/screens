@@ -224,6 +224,7 @@ struct AppSettingsView: View {
     @HotDefault(MessageCleanupRunner.plansEnabledKey) private var removeOldPlans = true
     @HotDefault(PlanFileSaver.enabledKey) private var savePlanFiles = true
     @HotDefault(ScreensFolder.rootKey) private var screensFolder = ""
+    @HotDefault(AmbientPalette.enabledKey) private var backdropFollows = true
 
     private var generalPane: some View {
         Form {
@@ -236,6 +237,8 @@ struct AppSettingsView: View {
                         }
                     }
                 }
+                Toggle("Background follows the audience screen", isOn: $backdropFollows)
+                    .help("The window's background glows take their colors from what's on the main LED screen.")
             } header: {
                 Text("Present")
             }

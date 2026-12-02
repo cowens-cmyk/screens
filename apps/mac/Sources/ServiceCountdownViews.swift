@@ -51,7 +51,8 @@ struct CountdownVideoChoices: View {
             Text("Put countdown videos in Media › \(ServiceCountdown.folder)")
         }
         ForEach(lists.countdowns.prefix(20), id: \.id) { entry in
-            Button(entry.name) { choose(entry.id) }
+            let silent = model.media(entry.id).map(model.isSilent) ?? false
+            Button(silent ? "\(entry.name) — no sound" : entry.name) { choose(entry.id) }
         }
         if !lists.others.isEmpty {
             Menu("Other Videos") {
@@ -309,6 +310,12 @@ extension AppModel {
         let before = countdownVideoSeconds(planID: planID)
         updateService(planID) { _ = ServiceCountdown.setVideo(mediaID, onItem: itemID, in: &$0) }
         rescheduleCountdowns(planID: planID, from: before, to: media(mediaID).flatMap(ServiceCountdown.videoSeconds(of:)))
+        // A countdown with no sound is said so as it's chosen.
+        if let item = media(mediaID), isSilent(item) {
+            audioLevelPrompt = AudioLevelPrompt(rows: [
+                .init(id: mediaID, name: item.name, lufs: item.loudnessLUFS, gain: nil, silentCountdown: true),
+            ])
+        }
     }
 
     /// Moves the plan's countdowns still to come for a video that runs

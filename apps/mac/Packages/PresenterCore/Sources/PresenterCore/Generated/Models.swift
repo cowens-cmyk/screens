@@ -1019,8 +1019,13 @@ public struct MediaItem: Codable, Sendable, Equatable, Identifiable {
     public var endAction: MediaEndAction?
     public var loopOverride: Bool?
     public var sourceUrl: String?
+    public var hasAudio: Bool?
+    public var loudnessLUFS: Double?
+    public var truePeakDB: Double?
+    public var levelGainDB: Double?
+    public var levelChoice: String?
 
-    public init(id: String, name: String, mediaKind: MediaKind, classification: MediaClassification, fileHash: String, fileName: String, fileStatus: MediaFileStatus, statusDetail: String, tags: [String], favorite: Bool, collections: [String], loops: Bool, inPoint: Double? = nil, outPoint: Double? = nil, posterSeconds: Double? = nil, playRate: Double? = nil, effects: [Effect]? = nil, transition: Transition? = nil, durationSeconds: Double? = nil, pixelWidth: Int? = nil, pixelHeight: Int? = nil, folder: String? = nil, folderId: String? = nil, recordedAt: Double? = nil, recordedByPresetId: String? = nil, actions: [SlideAction]? = nil, autoAdvance: AutoAdvance? = nil, scaleMode: MediaScaleMode? = nil, endAction: MediaEndAction? = nil, loopOverride: Bool? = nil, sourceUrl: String? = nil) {
+    public init(id: String, name: String, mediaKind: MediaKind, classification: MediaClassification, fileHash: String, fileName: String, fileStatus: MediaFileStatus, statusDetail: String, tags: [String], favorite: Bool, collections: [String], loops: Bool, inPoint: Double? = nil, outPoint: Double? = nil, posterSeconds: Double? = nil, playRate: Double? = nil, effects: [Effect]? = nil, transition: Transition? = nil, durationSeconds: Double? = nil, pixelWidth: Int? = nil, pixelHeight: Int? = nil, folder: String? = nil, folderId: String? = nil, recordedAt: Double? = nil, recordedByPresetId: String? = nil, actions: [SlideAction]? = nil, autoAdvance: AutoAdvance? = nil, scaleMode: MediaScaleMode? = nil, endAction: MediaEndAction? = nil, loopOverride: Bool? = nil, sourceUrl: String? = nil, hasAudio: Bool? = nil, loudnessLUFS: Double? = nil, truePeakDB: Double? = nil, levelGainDB: Double? = nil, levelChoice: String? = nil) {
         self.id = id
         self.name = name
         self.mediaKind = mediaKind
@@ -1052,6 +1057,11 @@ public struct MediaItem: Codable, Sendable, Equatable, Identifiable {
         self.endAction = endAction
         self.loopOverride = loopOverride
         self.sourceUrl = sourceUrl
+        self.hasAudio = hasAudio
+        self.loudnessLUFS = loudnessLUFS
+        self.truePeakDB = truePeakDB
+        self.levelGainDB = levelGainDB
+        self.levelChoice = levelChoice
     }
 }
 

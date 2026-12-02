@@ -7,11 +7,14 @@ public struct PlaybackOptions: Sendable, Equatable {
     public var inPoint: Double?
     public var outPoint: Double?
     public var rate: Double?
+    /// The media's leveling (Screens' audio leveling), in dB; nil for none.
+    public var gainDB: Double?
 
-    public init(inPoint: Double? = nil, outPoint: Double? = nil, rate: Double? = nil) {
+    public init(inPoint: Double? = nil, outPoint: Double? = nil, rate: Double? = nil, gainDB: Double? = nil) {
         self.inPoint = inPoint
         self.outPoint = outPoint
         self.rate = rate
+        self.gainDB = gainDB
     }
 
     public static let rateRange: ClosedRange<Double> = 0.25 ... 4

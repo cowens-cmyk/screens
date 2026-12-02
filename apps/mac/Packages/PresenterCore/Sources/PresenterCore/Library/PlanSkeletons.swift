@@ -147,13 +147,18 @@ public enum PlanSkeletons {
             let isSong = { (item: ServiceItem) in item.mxuSongTitle != nil || item.mxuKind == "song" }
             let before = items.indices.filter { isSong(items[$0]) && $0 < (message ?? items.count) }
             let after = message.map { m in items.indices.filter { isSong(items[$0]) && $0 > m } } ?? []
-            var marks: [(at: Int, key: String, name: String)] = []
-            if let countdown = index({ $0.isCountdown == true }) { marks.append((countdown, "countdown", "COUNTDOWN")) }
-            if let first = before.first { marks.append((first, "opening", "OPENING SONG")) }
-            if before.count > 1 { marks.append((before[1], "worship", "WORSHIP")) }
-            if let message { marks.append((message, "message", "MESSAGE")) }
-            if let closing = after.first { marks.append((closing, "closing", "CLOSING SONG")) }
-            for mark in marks.sorted(by: { $0.at > $1.at }) {
+            // Where a section with nothing planned in it yet goes: before
+            // the Closing and the Walkout, else at the end, so a plan Shepherd
+            // has barely started still shows every section in order.
+            let tail = index { $0.isWalkout == true || ["closing", "close"].contains($0.name.lowercased()) }
+                ?? items.count
+            var marks: [(at: Int, rank: Int, key: String, name: String)] = []
+            if let countdown = index({ $0.isCountdown == true }) { marks.append((countdown, 0, "countdown", "COUNTDOWN")) }
+            marks.append((before.first ?? message ?? tail, 1, "opening", "OPENING SONG"))
+            marks.append((before.count > 1 ? before[1] : (message ?? tail), 2, "worship", "WORSHIP"))
+            marks.append((message ?? tail, 3, "message", "MESSAGE"))
+            marks.append((after.first ?? tail, 4, "closing", "CLOSING SONG"))
+            for mark in marks.sorted(by: { ($0.at, $0.rank) > ($1.at, $1.rank) }) {
                 items.insert(
                     ServiceItem(id: sundayPrefix + service.id + "-" + mark.key, itemKind: .header, name: mark.name, refId: ""),
                     at: mark.at)

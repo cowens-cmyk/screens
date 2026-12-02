@@ -1610,6 +1610,21 @@
         },
         "sourceUrl": {
           "type": "string"
+        },
+        "hasAudio": {
+          "type": "boolean"
+        },
+        "loudnessLUFS": {
+          "type": "number"
+        },
+        "truePeakDB": {
+          "type": "number"
+        },
+        "levelGainDB": {
+          "type": "number"
+        },
+        "levelChoice": {
+          "type": "string"
         }
       },
       "required": [
