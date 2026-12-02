@@ -122,7 +122,8 @@ import Testing
 
     @Test func theStickyHeaderTakesItsOwnHeight() throws {
         let surface = try source("ServiceContinuousView.swift")
-        #expect(surface.contains("return max(0, min(-frame.minY, proxy.size.height - headerHeight))"),
+        #expect(surface.contains("let limit = proxy.size.height - headerHeight")
+                    && surface.contains("return CGPoint(x: max(0, min(pushed, limit)), y: limit - pushed)"),
                 "the header sticks within its own section")
         let sticky = try #require(surface.range(of: "StickyHeader(headerHeight: headerHeight, margin: margin) {"))
         let body = surface[sticky.upperBound...].prefix(300)

@@ -2355,7 +2355,17 @@ final class ServiceControls {
         return context
     }
 
+    /// The picture filling the main screen, for the window's backdrop.
+    private var livePictureID: String? {
+        for layer in [LayerKind.videos, .stillGraphics, .loopingVideos] {
+            if let id = state.liveMedia[layer]?.mediaId, appModel.media(id) != nil { return id }
+        }
+        if let id = state.liveSlide?.slide.background?.mediaId, !id.isEmpty, appModel.media(id) != nil { return id }
+        return nil
+    }
+
     private func apply() {
+        defer { AmbientPalette.shared.follow(livePictureID, model: appModel) }
 
         let pageTurn = Paging.Turn.following(
             UserDefaults.standard.string(forKey: "transition.slide.kind").flatMap(TransitionKind.init(rawValue:)),

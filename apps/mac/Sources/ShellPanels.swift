@@ -794,16 +794,21 @@ struct ShellBackdrop: View {
     private static let base = Color(red: 0.020, green: 0.022, blue: 0.030)
     private static let steel = Color(red: 0x3E / 255, green: 0x8F / 255, blue: 0xB0 / 255)
     private static let plum = Color(red: 0x7A / 255, green: 0x2A / 255, blue: 0x5C / 255)
+    /// The two glows follow the main LED screen's colors (AmbientPalette),
+    /// crossfading as they change; the steel and plum when nothing's up.
+    private let palette = AmbientPalette.shared
 
     var body: some View {
+        let topRight = palette.topRight ?? Self.steel
+        let lowerLeft = palette.lowerLeft ?? Self.plum
         ZStack {
             Self.base
             EllipticalGradient(
-                colors: [Self.steel.opacity(0.55), Self.steel.opacity(0.22), .clear],
+                colors: [topRight.opacity(0.55), topRight.opacity(0.22), .clear],
                 center: UnitPoint(x: 0.6, y: 0.0),
                 startRadiusFraction: 0, endRadiusFraction: 0.72)
             EllipticalGradient(
-                colors: [Self.plum.opacity(0.50), Self.plum.opacity(0.18), .clear],
+                colors: [lowerLeft.opacity(0.50), lowerLeft.opacity(0.18), .clear],
                 center: UnitPoint(x: 0.24, y: 0.66),
                 startRadiusFraction: 0, endRadiusFraction: 0.62)
             // The edges and corners back to black.
@@ -812,6 +817,7 @@ struct ShellBackdrop: View {
                 center: .center,
                 startRadiusFraction: 0.5, endRadiusFraction: 0.8)
         }
+        .animation(.easeInOut(duration: 1.5), value: palette.version)
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
