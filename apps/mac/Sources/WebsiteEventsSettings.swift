@@ -52,6 +52,7 @@ struct WebsiteEventsSettingsForm: View {
             } footer: {
                 Text(footer)
             }
+            studentsOffSection
             eventList(
                 "website.list", header: SettingsHeader(id: "website.list"), rows: rows, slideshow: .preService,
                 empty: sync.events == nil ? "Events haven't been read yet." : "No events in the next \(WebsiteEvents.Options(settings).windowDays) days.")
@@ -69,6 +70,55 @@ struct WebsiteEventsSettingsForm: View {
                     if let id = ids.first { choose(id, for: target.shown) }
                 }
             }
+        }
+    }
+
+    @State private var offDay = Date()
+
+    private static let dayFormat: DateFormatter = {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
+    /// Wednesdays Hope Students doesn't meet: no plan is made for them.
+    private var studentsOffSection: some View {
+        let days = (settings?.studentsOff ?? []).sorted()
+        return Section {
+            ForEach(days, id: \.self) { day in
+                HStack {
+                    Text(Self.dayFormat.date(from: day)
+                        .map { $0.formatted(.dateTime.weekday(.wide).month(.wide).day().year()) } ?? day)
+                    Spacer()
+                    Button("Remove") {
+                        sync.update { settings in
+                            let left = (settings.studentsOff ?? []).filter { $0 != day }
+                            settings.studentsOff = left.isEmpty ? nil : left
+                        }
+                    }
+                }
+            }
+            SettingsRow("website.studentsOff") {
+                HStack {
+                    DatePicker("", selection: $offDay, displayedComponents: .date)
+                        .labelsHidden()
+                        .fixedSize()
+                    Button("Add") {
+                        let day = Self.dayFormat.string(from: offDay)
+                        sync.update { settings in
+                            var all = Set(settings.studentsOff ?? [])
+                            all.insert(day)
+                            settings.studentsOff = all.sorted()
+                        }
+                    }
+                    .disabled(Calendar(identifier: .gregorian).component(.weekday, from: offDay) != 4)
+                    .help("Pick a Wednesday")
+                }
+            }
+        } header: {
+            Text("Hope Students Off")
         }
     }
 

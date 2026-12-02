@@ -100,8 +100,10 @@ public enum PlanSkeletons {
     /// day the students calendar takes up with something else: an all-day
     /// or several-day event (Fuge Camp, a retreat), or one that says there's
     /// no Hope Students that night ("No Hope Students", "cancelled").
-    public static func studentsMeet(on day: String, events: [WebsiteEvent]) -> Bool {
+    public static func studentsMeet(on day: String, events: [WebsiteEvent], offDays: Set<String> = []) -> Bool {
         guard weekday(of: day) == 4 else { return false }
+        // Wednesdays marked off in Screens (Settings › Website).
+        if offDays.contains(String(day.prefix(10))) { return false }
         for event in events {
             let start = event.startDate, end = event.endDate ?? event.startDate
             guard start <= day, day <= end else { continue }
