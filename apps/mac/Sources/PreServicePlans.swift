@@ -114,7 +114,12 @@ extension AppModel {
             let needsStudents = studentsLinks.flatMap {
                 StudentsTransition.relinking(plan, sundayID: $0.sunday, studentsID: $0.students)
             } != nil
-            guard preService != nil || countdown != nil || needsStanding || needsShared || needsStudents else { continue }
+            // Every Sunday morning has its sections (PlanSkeletons).
+            let isSunday = plan.isTemplate != true
+                && plan.mxuServiceTypeName?.caseInsensitiveCompare("Sunday Morning") == .orderedSame
+            let needsSections = isSunday && PlanSkeletons.sundaySections(plan) != nil
+            guard preService != nil || countdown != nil || needsStanding || needsShared || needsStudents || needsSections
+            else { continue }
             updateService(plan.id) { service in
                 if let preService { PreServiceSlides.apply(preService, to: &service) }
                 if let countdown { ServiceCountdown.apply(countdown, to: &service) }
@@ -131,6 +136,8 @@ extension AppModel {
                     service, sundayID: studentsLinks.sunday, studentsID: studentsLinks.students) {
                     service = relinked
                 }
+                // Last, so the countdown and Transition are where they go.
+                if isSunday, let sectioned = PlanSkeletons.sundaySections(service) { service = sectioned }
             }
         }
         pickCountdownVideos(for: upcoming.map(\.id))
