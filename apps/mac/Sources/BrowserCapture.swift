@@ -31,8 +31,12 @@ final class BrowserCapture {
     @ObservationIgnored private var audioStream: SCStream?
     @ObservationIgnored private var audioOutput: BrowserStreamOutput?
     @ObservationIgnored private var stopped = false
+    /// Screens' own Chrome, when this slide opened it: quit when the slide
+    /// leaves the screens so its sound stops too (Clear All included).
+    @ObservationIgnored private var ownChromePID: pid_t?
 
     static let chromeBundleID = "com.google.Chrome"
+    private static var ownChromePIDs = Set<pid_t>()
     static let size = CGSize(width: 1920, height: 1080)
 
     init(slideID: String, source: BrowserSource) {
@@ -67,6 +71,11 @@ final class BrowserCapture {
         output = nil
         audioStream = nil
         audioOutput = nil
+        if let pid = ownChromePID {
+            ownChromePID = nil
+            NSRunningApplication(processIdentifier: pid)?.terminate()
+            note("closed Screens' Chrome")
+        }
         frames.value = nil
     }
 
@@ -96,6 +105,8 @@ final class BrowserCapture {
             return nil
         }
         let before = Set(await browserWindows(Self.chromeBundleID).map(\.windowID))
+        let runningBefore = Set(NSRunningApplication.runningApplications(withBundleIdentifier: Self.chromeBundleID)
+            .map(\.processIdentifier))
         // Screens' own Chrome profile: a Chrome of its own (so the size is
         // honored and only its sound reaches the mixer), with its own
         // sign-ins for game sites, kept between nights. A Chrome already
@@ -126,6 +137,17 @@ final class BrowserCapture {
             if stopped { return nil }
             if let new = await browserWindows(Self.chromeBundleID).first(where: { !before.contains($0.windowID) }) {
                 note("opened \(url) in Chrome")
+                // Only a Chrome this launch started (or Screens started
+                // before) is Screens' to quit; never someone's own Chrome.
+                if let pid = new.owningApplication?.processID,
+                   !runningBefore.contains(pid) || Self.ownChromePIDs.contains(pid) {
+                    Self.ownChromePIDs.insert(pid)
+                    if stopped {
+                        NSRunningApplication(processIdentifier: pid)?.terminate()
+                        return nil
+                    }
+                    ownChromePID = pid
+                }
                 return new
             }
             try? await Task.sleep(for: .milliseconds(250))
