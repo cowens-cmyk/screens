@@ -321,7 +321,10 @@ struct PlanShell: View {
             .toolbar(removing: .title)
             .background(TopBarWindowChrome { isFullScreen = $0 })
             .overlay { TopBarSearchOverlay(search: search, namespace: searchSpace) }
-            .onAppear { search.perform = { result, add in searchChose(result, add: add) } }
+            .onAppear {
+                search.perform = { result, add in searchChose(result, add: add) }
+                MainWindowPlacement.placeOnceReady()
+            }
             // Simple Mode takes the window: a search left open would keep the keys.
             .onDisappear { search.close() }
             .focusedSceneValue(\.presentSongSearch, MenuAction("songs") { songSearchShown = true })

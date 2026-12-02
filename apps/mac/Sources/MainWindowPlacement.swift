@@ -26,12 +26,18 @@ enum MainWindowPlacement {
                 place()
             }
         }
-        // The main window shows up once the library has opened.
+        // The launch placement waits for the plan view (PlanShell calls
+        // placeOnceReady): while the library opens the window is sized to
+        // the small loading view.
+    }
+
+    private static var placedAtLaunch = false
+
+    /// Called when the plan view first shows.
+    static func placeOnceReady() {
+        guard !placedAtLaunch else { return }
+        placedAtLaunch = true
         Task { @MainActor in
-            for _ in 0 ..< 60 {
-                if mainWindow != nil { break }
-                try? await Task.sleep(for: .milliseconds(500))
-            }
             try? await Task.sleep(for: .seconds(1))
             place()
         }
@@ -46,13 +52,22 @@ enum MainWindowPlacement {
         screens.min { $0.frame.minX < $1.frame.minX }
     }
 
+    /// The window's frame on the left display: filling it when it filled
+    /// the display it came from, otherwise its own size, at the top left.
+    nonisolated static func frame(for window: CGRect, from old: CGRect?, to new: CGRect) -> CGRect {
+        if let old, abs(window.width - old.width) < 40, abs(window.height - old.height) < 40 { return new }
+        let size = CGSize(width: min(window.width, new.width), height: min(window.height, new.height))
+        return CGRect(x: new.minX, y: new.maxY - size.height, width: size.width, height: size.height)
+    }
+
     static func place() {
         guard isEnabled, NSScreen.screens.count > 1,
               let window = mainWindow, !window.styleMask.contains(.fullScreen),
               let left = leftScreen(NSScreen.screens)
         else { return }
         if window.screen == left { return }
-        window.setFrame(left.visibleFrame, display: true, animate: false)
+        window.setFrame(frame(for: window.frame, from: window.screen?.visibleFrame, to: left.visibleFrame),
+                        display: true, animate: false)
         DiagnosticsStore.shared.note("window.placed", detail: "main window moved to the left display (\(left.localizedName))")
     }
 }
