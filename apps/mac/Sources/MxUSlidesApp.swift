@@ -52,7 +52,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        MainActor.assumeIsolated { MainWindowCloseGuard.watch() }
+        MainActor.assumeIsolated {
+            MainWindowCloseGuard.watch()
+            MainWindowPlacement.watch()
+        }
     }
 
     /// Quitting by accident in a service takes every screen down, so ⌘Q

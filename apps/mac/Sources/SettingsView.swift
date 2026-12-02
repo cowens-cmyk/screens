@@ -225,6 +225,7 @@ struct AppSettingsView: View {
     @HotDefault(PlanFileSaver.enabledKey) private var savePlanFiles = true
     @HotDefault(ScreensFolder.rootKey) private var screensFolder = ""
     @HotDefault(AmbientPalette.enabledKey) private var backdropFollows = true
+    @HotDefault(MainWindowPlacement.enabledKey) private var mainOnLeft = true
 
     private var generalPane: some View {
         Form {
@@ -239,6 +240,9 @@ struct AppSettingsView: View {
                 }
                 Toggle("Background follows the audience screen", isOn: $backdropFollows)
                     .help("The window's background glows take their colors from what's on the main LED screen.")
+                Toggle("Keep Screens on the left display", isOn: $mainOnLeft)
+                    .help("At launch and when displays change, the main window moves to the leftmost display.")
+                    .onChange(of: mainOnLeft) { if mainOnLeft { MainWindowPlacement.place() } }
             } header: {
                 Text("Present")
             }
