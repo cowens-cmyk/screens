@@ -28,6 +28,8 @@ final class BrowserCapture {
     @ObservationIgnored var onAudio: (@Sendable (AVAudioPCMBuffer) -> Void)?
     @ObservationIgnored private var stream: SCStream?
     @ObservationIgnored private var output: BrowserStreamOutput?
+    @ObservationIgnored private var audioStream: SCStream?
+    @ObservationIgnored private var audioOutput: BrowserStreamOutput?
     @ObservationIgnored private var stopped = false
 
     static let chromeBundleID = "com.google.Chrome"
@@ -60,8 +62,11 @@ final class BrowserCapture {
     func stop() {
         stopped = true
         if let stream { Task { try? await stream.stopCapture() } }
+        if let audioStream { Task { try? await audioStream.stopCapture() } }
         stream = nil
         output = nil
+        audioStream = nil
+        audioOutput = nil
         frames.value = nil
     }
 
@@ -104,6 +109,9 @@ final class BrowserCapture {
             "--user-data-dir=\(Self.profileDirectory.path)",
             "--no-first-run", "--no-default-browser-check",
             "--autoplay-policy=no-user-gesture-required",
+            // Sound from Chrome itself rather than a helper, so recording
+            // Chrome hears it.
+            "--disable-features=AudioServiceOutOfProcess",
             "--window-size=\(Int(Self.size.width)),\(Int(Self.size.height))", "--window-position=0,0",
             "--app=\(url)",
         ]
@@ -161,18 +169,17 @@ final class BrowserCapture {
         configuration.showsCursor = false
         configuration.ignoreShadowsSingleWindow = true
         configuration.queueDepth = 6
-        configuration.capturesAudio = true
-        configuration.excludesCurrentProcessAudio = true
-        configuration.sampleRate = 48_000
-        configuration.channelCount = 2
+        // Sound comes from its own recording below: a window recording
+        // hears only the window's process, and browsers play sound from
+        // helper processes.
+        configuration.capturesAudio = false
 
-        let output = BrowserStreamOutput(frames: frames, onAudio: onAudio) { [weak self] message in
+        let output = BrowserStreamOutput(frames: frames, onAudio: nil) { [weak self] message in
             Task { @MainActor in self?.fail(message) }
         }
         let stream = SCStream(filter: filter, configuration: configuration, delegate: output)
         do {
             try stream.addStreamOutput(output, type: .screen, sampleHandlerQueue: output.queue)
-            try stream.addStreamOutput(output, type: .audio, sampleHandlerQueue: output.audioQueue)
             try await stream.startCapture()
         } catch {
             fail("capture failed: \(error.localizedDescription)")
@@ -186,6 +193,55 @@ final class BrowserCapture {
         self.output = output
         state = .capturing
         note("capturing \(window.owningApplication?.applicationName ?? "browser") window \"\(window.title ?? "")\"")
+        if let app = window.owningApplication { await captureSound(of: app) }
+    }
+
+    /// The browser's sound: everything the window's app and its helper
+    /// processes play, recorded on its own (a tiny, once-a-second picture
+    /// that nothing uses) and measured into the Levels meter.
+    private func captureSound(of app: SCRunningApplication) async {
+        guard onAudio != nil,
+              let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false),
+              let display = content.displays.first
+        else { return }
+        let pid = app.processID
+        let apps = content.applications.filter { $0.processID == pid || Self.parentPID(of: $0.processID) == pid }
+        let filter = SCContentFilter(display: display, including: apps, exceptingWindows: [])
+        let configuration = SCStreamConfiguration()
+        configuration.width = 2
+        configuration.height = 2
+        configuration.minimumFrameInterval = CMTime(value: 1, timescale: 1)
+        configuration.capturesAudio = true
+        configuration.excludesCurrentProcessAudio = true
+        configuration.sampleRate = 48_000
+        configuration.channelCount = 2
+        let output = BrowserStreamOutput(frames: Locked(nil), onAudio: onAudio) { [weak self] message in
+            Task { @MainActor in self?.note("sound: \(message)") }
+        }
+        let stream = SCStream(filter: filter, configuration: configuration, delegate: output)
+        do {
+            try stream.addStreamOutput(output, type: .audio, sampleHandlerQueue: output.audioQueue)
+            try await stream.startCapture()
+        } catch {
+            note("sound capture failed: \(error.localizedDescription)")
+            return
+        }
+        guard !stopped else {
+            try? await stream.stopCapture()
+            return
+        }
+        audioStream = stream
+        audioOutput = output
+        note("recording sound from \(apps.count) process(es)")
+        try? await Task.sleep(for: .seconds(5))
+        if !stopped { note("sound buffers in 5 s: \(output.audioBuffers.value)") }
+    }
+
+    nonisolated static func parentPID(of pid: pid_t) -> pid_t {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return 0 }
+        return pid_t(info.pbi_ppid)
     }
 
     private func fail(_ message: String) {
@@ -203,6 +259,7 @@ private final class BrowserStreamOutput: NSObject, SCStreamOutput, SCStreamDeleg
     let queue = DispatchQueue(label: "screens.browser.capture", qos: .userInteractive)
     let audioQueue = DispatchQueue(label: "screens.browser.audio", qos: .userInitiated)
     private let frames: Locked<CVPixelBuffer?>
+    let audioBuffers = Locked(0)
     private let onAudio: (@Sendable (AVAudioPCMBuffer) -> Void)?
     private let onError: @Sendable (String) -> Void
 
@@ -225,6 +282,7 @@ private final class BrowserStreamOutput: NSObject, SCStreamOutput, SCStreamDeleg
             else { return }
             frames.value = pixelBuffer
         case .audio:
+            audioBuffers.withLock { $0 += 1 }
             guard let onAudio, let buffer = Self.pcm(sampleBuffer) else { return }
             onAudio(buffer)
         default:
