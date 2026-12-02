@@ -3,7 +3,8 @@ import ScreenCaptureKit
 import SwiftUI
 
 /// Right-click › Browser… on a slide: the web address Screens opens in its
-/// own Chrome window, or a browser window already open to show instead.
+/// own Chrome window, a browser window already open to show instead, or
+/// Sidekick Pro's audience display.
 struct BrowserSlideSheet: View {
     let model: AppModel
     let presentationID: String
@@ -11,6 +12,7 @@ struct BrowserSlideSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var mirror = false
+    @State private var sidekick = false
     @State private var url = ""
     @State private var windows: [(bundleID: String, app: String, title: String)] = []
     @State private var chosen = ""
@@ -19,13 +21,18 @@ struct BrowserSlideSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Browser").font(.headline)
-            Picker("", selection: $mirror) {
-                Text("Open a web address").tag(false)
-                Text("Show a browser window that's open").tag(true)
+            Picker("", selection: kind) {
+                Text("Open a web address").tag(0)
+                Text("Show a browser window that's open").tag(1)
+                Text("Show Sidekick Pro (its audience display)").tag(2)
             }
             .pickerStyle(.radioGroup)
             .labelsHidden()
-            if mirror {
+            if sidekick {
+                Text("When this slide goes up, Screens shows Sidekick Pro's audience display on every screen; run the game from Sidekick's own window on this Mac. Screens starts Sidekick if it's closed. Open the display once in Sidekick: Window › New Audience Display (Windowed). It can sit behind other windows; don't minimize it.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if mirror {
                 Picker("Window", selection: $chosen) {
                     ForEach(windows, id: \.title) { window in
                         Text("\(window.app) — \(window.title)").tag(window.bundleID + "|" + window.title)
@@ -55,7 +62,15 @@ struct BrowserSlideSheet: View {
         .task { await load() }
     }
 
+    private var kind: Binding<Int> {
+        Binding(get: { sidekick ? 2 : mirror ? 1 : 0 },
+                set: { sidekick = $0 == 2; mirror = $0 == 1 })
+    }
+
     private var source: BrowserSource {
+        if sidekick {
+            return BrowserSlides.newSidekickSlide().browser ?? BrowserSource()
+        }
         if mirror {
             let parts = chosen.split(separator: "|", maxSplits: 1).map(String.init)
             return BrowserSource(
@@ -76,7 +91,8 @@ struct BrowserSlideSheet: View {
     private func load() async {
         let current = model.presentation(presentationID)?.slides.first { $0.id == slideID }?.browser
         url = current?.url ?? ""
-        mirror = current?.mirrorBundleId != nil
+        sidekick = BrowserSlides.isSidekick(current)
+        mirror = current?.mirrorBundleId != nil && !sidekick
         hideBar = current.map { ($0.cropTop ?? 0) > 0 } ?? true
         let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
         let names = Dictionary(BrowserSlides.browsers.map { ($0.bundleID, $0.name) }, uniquingKeysWith: { a, _ in a })
@@ -86,7 +102,7 @@ struct BrowserSlideSheet: View {
             else { return nil }
             return (bundle, name, title)
         }
-        if let current, let bundle = current.mirrorBundleId {
+        if let current, let bundle = current.mirrorBundleId, !sidekick {
             chosen = bundle + "|" + (current.mirrorTitle ?? "")
         } else if let first = windows.first {
             chosen = first.bundleID + "|" + first.title
@@ -110,6 +126,13 @@ struct BrowserSlideMenu: View {
                 presentation.slides.insert(new, at: min(at, presentation.slides.count))
             }
             editing = new.id
+        }
+        Button("Insert Sidekick Pro Slide After") {
+            let new = BrowserSlides.newSidekickSlide()
+            model.updateSlides(presentationID: presentationID, undoLabel: "Insert Sidekick Pro Slide") { presentation in
+                let at = (presentation.slides.firstIndex { $0.id == slide.id } ?? presentation.slides.count - 1) + 1
+                presentation.slides.insert(new, at: min(at, presentation.slides.count))
+            }
         }
     }
 }
