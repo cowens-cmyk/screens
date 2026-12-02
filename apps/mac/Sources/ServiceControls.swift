@@ -2623,7 +2623,7 @@ final class ServiceControls {
             return StartingVideo(
                 mediaID: mediaID, name: item.name, url: url,
                 loop: (wanted[mediaID] ?? nil) ?? item.playsLooping,
-                options: PlaybackOptions(inPoint: item.inPoint, outPoint: item.outPoint, rate: item.playRate))
+                options: PlaybackOptions(inPoint: item.inPoint, outPoint: item.outPoint, rate: item.playRate, gainDB: item.levelGainDB))
         }
         if !videos.isEmpty { startVideos(videos, seeds: seeds) }
         let starting = Set(videos.map(\.mediaID))
@@ -2673,7 +2673,7 @@ final class ServiceControls {
 
                         options: PlaybackOptions(
                             inPoint: item.inPoint, outPoint: item.outPoint,
-                            rate: item.playRate
+                            rate: item.playRate, gainDB: item.levelGainDB
                         )
                     )
                     DiagnosticsStore.shared.note("media.play.start", detail: "\(item.name) — \(prepared.summary)")

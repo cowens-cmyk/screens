@@ -82,6 +82,8 @@ final class AppModel {
     let transcodeQueue: TranscodeQueue?
 
     private(set) var blobs: BlobStore?
+    /// The audio check's card (AudioLevelCheck), while it waits for an answer.
+    var audioLevelPrompt: AudioLevelPrompt?
 
     private(set) var posterStore: MediaPosterStore?
 
@@ -3104,9 +3106,13 @@ final class AppModel {
         }
         let ticket = beginImportActivity()
         defer { endImportActivity(ticket) }
-        return await ImportActivity.$current.withValue(ticket) {
+        let ids = await ImportActivity.$current.withValue(ticket) {
             await importFiles(urls, placement: placement ?? newPlacement, skippingHashes: skippingHashes, ticket: ticket)
         }
+        // Each video's sound is measured, and the audio check asks about
+        // any far from −16 LUFS or a countdown with none (AudioLevelCheck).
+        if !ids.isEmpty { Task { await self.checkAudioLevels(ids, ask: true) } }
+        return ids
     }
 
     private func importFiles(

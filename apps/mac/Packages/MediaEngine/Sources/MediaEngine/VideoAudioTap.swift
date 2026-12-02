@@ -32,8 +32,37 @@ final class VideoAudioTap {
         }
     }
 
+    /// The leveling gain, with a soft knee from −1 dBFS so a raised quiet
+    /// video never clips: below the knee the gain is exact, above it the
+    /// level eases toward full scale. In place, no allocations.
+    static let limiterKnee: Float = 0.891  // −1 dBFS
+
+    static func applyGain(_ buffers: UnsafeMutableAudioBufferListPointer, frames: Int, gain: Float) {
+        guard gain != 1, frames > 0 else { return }
+        let knee = limiterKnee
+        let room = 1 - knee
+        for buffer in buffers {
+            guard let data = buffer.mData else { continue }
+            let channels = max(1, Int(buffer.mNumberChannels))
+            let count = min(Int(buffer.mDataByteSize) / MemoryLayout<Float>.size, frames * channels)
+            let samples = data.assumingMemoryBound(to: Float.self)
+            for index in 0..<count {
+                let y = samples[index] * gain
+                let magnitude = abs(y)
+                if magnitude <= knee {
+                    samples[index] = y
+                } else {
+                    let over = (magnitude - knee) / room
+                    samples[index] = (y < 0 ? -1 : 1) * (knee + room * 0.99 * tanh(over))
+                }
+            }
+        }
+    }
+
     final class Context {
         let sink: Locked<Sink?>
+        /// The media's leveling, linear; 1 for none. Fixed per player.
+        let gain: Float
 
         let delay: Locked<Double>
 
@@ -45,10 +74,17 @@ final class VideoAudioTap {
         let outputFormat = AVAudioFormat(
             standardFormatWithSampleRate: 48_000, channels: 2)!
 
-        init(sink: Locked<Sink?>, delay: Locked<Double>, fade: Locked<FadeOut?> = Locked(nil)) {
+        init(sink: Locked<Sink?>, delay: Locked<Double>, fade: Locked<FadeOut?> = Locked(nil), gain: Float = 1) {
             self.sink = sink
             self.delay = delay
             self.fade = fade
+            self.gain = gain
+        }
+
+        /// The leveling, on float samples (what a tap is handed).
+        func applyLevel(_ buffers: UnsafeMutableAudioBufferListPointer, frames: Int) {
+            guard gain != 1, tapFormat?.commonFormat == .pcmFormatFloat32 else { return }
+            VideoAudioTap.applyGain(buffers, frames: frames, gain: gain)
         }
 
         /// Fades the buffer the player is about to play, when its video is
@@ -120,12 +156,12 @@ final class VideoAudioTap {
     @discardableResult
     static func attach(
         to item: AVPlayerItem, track: AVAssetTrack?, sink: Locked<Sink?>, delay: Locked<Double>,
-        fade: Locked<FadeOut?> = Locked(nil)
+        fade: Locked<FadeOut?> = Locked(nil), gain: Float = 1
     ) -> Bool {
         guard let track else {
             return false
         }
-        let context = Context(sink: sink, delay: delay, fade: fade)
+        let context = Context(sink: sink, delay: delay, fade: fade, gain: gain)
         var callbacks = MTAudioProcessingTapCallbacks(
             version: kMTAudioProcessingTapCallbacksVersion_0,
             clientInfo: UnsafeMutableRawPointer(
@@ -157,9 +193,9 @@ final class VideoAudioTap {
                     let context = Unmanaged<Context>.fromOpaque(
                         MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
                     if status == noErr, numberFramesOut.pointee > 0 {
-                        context.applyFade(
-                            UnsafeMutableAudioBufferListPointer(bufferListInOut),
-                            frames: Int(numberFramesOut.pointee))
+                        let buffers = UnsafeMutableAudioBufferListPointer(bufferListInOut)
+                        context.applyLevel(buffers, frames: Int(numberFramesOut.pointee))
+                        context.applyFade(buffers, frames: Int(numberFramesOut.pointee))
                     }
                     if status == noErr, !context.isIdle, numberFramesOut.pointee > 0,
                        let tapFormat = context.tapFormat,

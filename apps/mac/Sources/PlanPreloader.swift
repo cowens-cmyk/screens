@@ -155,7 +155,7 @@ final class PlanPreloader {
             guard !playing.contains(video.mediaID), let item = model.media(video.mediaID),
                   let url = blobs.url(forHash: item.fileHash)
             else { return nil }
-            return (url, video.loop, PlaybackOptions(inPoint: item.inPoint, outPoint: item.outPoint, rate: item.playRate))
+            return (url, video.loop, PlaybackOptions(inPoint: item.inPoint, outPoint: item.outPoint, rate: item.playRate, gainDB: item.levelGainDB))
         }
         engine.releaseStandbyPlayers(keeping: Set(wanted.map(\.url)))
         Task { [weak self] in

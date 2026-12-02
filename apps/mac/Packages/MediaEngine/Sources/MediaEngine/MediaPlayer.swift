@@ -105,7 +105,8 @@ final class MediaPlayer: @unchecked Sendable {
 
         if let audioSink {
             VideoAudioTap.attach(
-                to: item, track: media.audioTrack, sink: audioSink, delay: audioDelay, fade: audioFade)
+                to: item, track: media.audioTrack, sink: audioSink, delay: audioDelay, fade: audioFade,
+                gain: options.gainDB.map { Float(pow(10, $0 / 20)) } ?? 1)
         }
         var state = Guarded()
         if loop {

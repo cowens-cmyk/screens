@@ -153,8 +153,9 @@ extension AppModel {
         let waiting = plans.compactMap { plan in CountdownRotation.needsVideo(plan, today: today).map { (plan, $0) } }
         guard !waiting.isEmpty else { return }
         let videos = entries(in: .media).compactMap { entry -> CountdownRotation.Video? in
-            guard ServiceCountdown.isCountdownFolder(entry.subkind), media(entry.id)?.mediaKind == .video else { return nil }
-            return CountdownRotation.Video(id: entry.id, folder: entry.subkind)
+            guard ServiceCountdown.isCountdownFolder(entry.subkind), let item = media(entry.id), item.mediaKind == .video
+            else { return nil }
+            return CountdownRotation.Video(id: entry.id, folder: entry.subkind, silent: isSilent(item))
         }
         guard !videos.isEmpty else { return }
         let all = resident.services.values.filter { $0.isTemplate != true }

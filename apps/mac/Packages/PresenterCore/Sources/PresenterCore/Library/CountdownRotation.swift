@@ -13,10 +13,13 @@ public enum CountdownRotation {
     public struct Video: Equatable, Sendable {
         public var id: String
         public var folder: String?
+        /// Measured to have no sound: passed over while others are left.
+        public var silent: Bool
 
-        public init(id: String, folder: String?) {
+        public init(id: String, folder: String?, silent: Bool = false) {
             self.id = id
             self.folder = folder
+            self.silent = silent
         }
     }
 
@@ -67,7 +70,9 @@ public enum CountdownRotation {
     /// The video for the plan; nil when Countdowns has none. `recent` are
     /// the videos the plans around it use.
     public static func pick(planID: String, day: String, videos: [Video], recent: Set<String> = []) -> String? {
-        let pool = pool(videos, day: day).map(\.id).sorted()
+        let all = pool(videos, day: day)
+        let heard = all.filter { !$0.silent }
+        let pool = (heard.isEmpty ? all : heard).map(\.id).sorted()
         guard !pool.isEmpty else { return nil }
         let fresh = pool.filter { !recent.contains($0) }
         let choices = fresh.isEmpty ? pool : fresh

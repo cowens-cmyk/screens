@@ -2007,6 +2007,31 @@
           "name": "sourceUrl",
           "type": "string",
           "optional": true
+        },
+        {
+          "name": "hasAudio",
+          "type": "bool",
+          "optional": true
+        },
+        {
+          "name": "loudnessLUFS",
+          "type": "double",
+          "optional": true
+        },
+        {
+          "name": "truePeakDB",
+          "type": "double",
+          "optional": true
+        },
+        {
+          "name": "levelGainDB",
+          "type": "double",
+          "optional": true
+        },
+        {
+          "name": "levelChoice",
+          "type": "string",
+          "optional": true
         }
       ]
     },
