@@ -269,6 +269,8 @@ final class ShepherdSync {
                     // Hope Students background other nights' decks open on.
                     if let gameID = StudentsNight.presentationID(.game, planID: planID),
                        let deck = model.presentation(gameID) {
+                        // Other nights' decks load on first ask; a later pass
+                        // puts the background in front once one has.
                         let first = model.entries(of: .presentation)
                             .filter { $0.id != gameID && $0.id.hasSuffix("-game") }
                             .compactMap { model.presentation($0.id)?.slides.first { $0.browser == nil } }.first
