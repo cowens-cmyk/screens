@@ -1265,6 +1265,9 @@
         },
         "videoEnd": {
           "$ref": "#/components/schemas/MediaEndAction"
+        },
+        "browser": {
+          "$ref": "#/components/schemas/BrowserSource"
         }
       },
       "required": [
@@ -1272,6 +1275,23 @@
         "name",
         "objects"
       ]
+    },
+    "BrowserSource": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "mirrorBundleId": {
+          "type": "string"
+        },
+        "mirrorTitle": {
+          "type": "string"
+        },
+        "cropTop": {
+          "type": "number"
+        }
+      }
     },
     "AutoAdvance": {
       "type": "object",

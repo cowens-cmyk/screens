@@ -1580,6 +1580,36 @@
           "name": "videoEnd",
           "type": "MediaEndAction",
           "optional": true
+        },
+        {
+          "name": "browser",
+          "type": "BrowserSource",
+          "optional": true
+        }
+      ]
+    },
+    "BrowserSource": {
+      "kind": "record",
+      "fields": [
+        {
+          "name": "url",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "mirrorBundleId",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "mirrorTitle",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "cropTop",
+          "type": "double",
+          "optional": true
         }
       ]
     },

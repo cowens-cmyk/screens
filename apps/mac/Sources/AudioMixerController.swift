@@ -757,6 +757,16 @@ final class AudioMixerController {
         }
     }
 
+    /// Sound playing outside Screens' own players (a Browser slide's
+    /// window) folded into the media meter's video bar.
+    var outsideMediaLevelSink: @Sendable (AVAudioPCMBuffer) -> Void {
+        let levels = videoLevels
+        return { buffer in
+            let level = AudioLevel.measure(buffer)
+            levels.withLock { $0.fold(level) }
+        }
+    }
+
     /// Turns the media meter on or off (counted, so two views can show it).
     /// Unlike setMetering it measures only playing media: video sound in
     /// the video tap, music in each player's engine. No audio input is

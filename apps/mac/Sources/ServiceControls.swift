@@ -2364,8 +2364,57 @@ final class ServiceControls {
         return nil
     }
 
+    // MARK: Browser slides
+
+    /// The live Browser slide's window, while its slide is up.
+    private(set) var browserCapture: BrowserCapture?
+    @ObservationIgnored private var browserSyncQueued = false
+
+    /// After each change on air, a Browser slide going up opens and records
+    /// its window, and one coming down stops it. Run after apply() returns.
+    private func queueBrowserSync() {
+        guard !browserSyncQueued else { return }
+        browserSyncQueued = true
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                self?.browserSyncQueued = false
+                self?.syncBrowser()
+            }
+        }
+    }
+
+    private func syncBrowser() {
+        let slide = state.liveSlide?.slide
+        let wanted = slide.flatMap { slide in
+            slide.browser.flatMap { BrowserSlides.isReady($0) ? (slide.id, $0) : nil }
+        }
+        if let current = browserCapture, current.slideID == wanted?.0, current.source == wanted?.1 { return }
+        if let old = browserCapture {
+            old.stop()
+            browserCapture = nil
+            if state.liveMedia[.videos]?.mediaId == old.engineID {
+                state.clear(layer: .videos, atHostTime: CACurrentMediaTime())
+                apply()
+            }
+        }
+        guard let (slideID, source) = wanted else { return }
+        let capture = BrowserCapture(slideID: slideID, source: source)
+        capture.onAudio = mixer.outsideMediaLevelSink
+        browserCapture = capture
+        let frames = capture.frames
+        render.media.registerLiveSource(id: capture.engineID, latestFrame: { frames.value }, onStop: {})
+        // Over the slide's background, under its words (a Browser slide has
+        // none, and no theme, so nothing covers the page).
+        state.fire(media: CueMedia(mediaId: capture.engineID), on: .videos)
+        apply()
+        Task { await capture.start() }
+    }
+
     private func apply() {
-        defer { AmbientPalette.shared.follow(livePictureID, model: appModel) }
+        defer {
+            AmbientPalette.shared.follow(livePictureID, model: appModel)
+            queueBrowserSync()
+        }
 
         let pageTurn = Paging.Turn.following(
             UserDefaults.standard.string(forKey: "transition.slide.kind").flatMap(TransitionKind.init(rawValue:)),

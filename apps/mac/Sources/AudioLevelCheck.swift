@@ -122,6 +122,7 @@ struct AudioLevelCard: View {
                 Text("A countdown with no sound plays silent in the room and on the livestream.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if prompt.rows.contains(where: { $0.gain != nil }) {
                 HStack {
@@ -144,6 +145,7 @@ struct AudioLevelCard: View {
                 Text("Leveling sets a volume on the item (to −16 LUFS, peaks under −1 dB); the file isn't changed. Undo it in Media Settings.")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(12)
