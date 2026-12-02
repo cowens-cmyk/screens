@@ -72,7 +72,9 @@ public enum StudentsNight {
             message.sermonTimerSeconds = messageSeconds
             return message
         case .game:
-            return Presentation(id: id, name: "Game", presentationKind: .deck, themeId: "", slides: [])
+            // Room for the game's own slides, and a Browser slide for an
+            // online game (BrowserSlides), its address pasted each week.
+            return Presentation(id: id, name: "Game", presentationKind: .deck, themeId: "", slides: [BrowserSlides.newSlide()])
         case .breakout:
             return Presentation(id: id, name: "Breakout Groups", presentationKind: .deck, themeId: "", slides: [])
         case .hangTime:

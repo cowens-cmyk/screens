@@ -266,6 +266,18 @@ final class ShepherdSync {
                     for deck in shaped?.presentations ?? [] where model.libraryEntry(deck.id) == nil {
                         _ = try? await model.createInDrive(deck).value
                     }
+                    // The night's Game deck has a Browser slide, after the
+                    // Hope Students background other nights' decks open on.
+                    if let gameID = StudentsNight.presentationID(.game, planID: planID),
+                       let deck = model.presentation(gameID) {
+                        let first = model.entries(of: .presentation)
+                            .filter { $0.id != gameID && $0.id.hasSuffix("-game") }
+                            .compactMap { model.presentation($0.id)?.slides.first { $0.browser == nil } }.first
+                        if let updated = BrowserSlides.addingBrowserSlide(to: deck, firstSlide: first) {
+                            let slides = updated.slides
+                            _ = model.updatePresentation(gameID) { $0.slides = slides }
+                        }
+                    }
                     model.updateMainService(service.id) { plan in
                         // Worked out again on the plan as the write finds it.
                         if let laid = PlanSkeletons.studentsNight(plan, planID: planID) { plan = laid }

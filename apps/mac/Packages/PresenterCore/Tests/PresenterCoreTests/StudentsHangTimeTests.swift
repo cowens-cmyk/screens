@@ -69,7 +69,9 @@ import Testing
         #expect(decks.keys.sorted() == ["shepherd-message-p1", "shepherd-p1-breakout", "shepherd-p1-game"])
         #expect(decks["shepherd-message-p1"]?.sermonTimerSeconds == 1800)
         #expect(decks["shepherd-message-p1"]?.category == PresentationTypes.sermon)
-        #expect(decks.values.allSatisfy { $0.slides.isEmpty })
+        // The game starts with an empty Browser slide; the others start empty.
+        #expect(decks["shepherd-p1-game"]?.slides.count == 1 && decks["shepherd-p1-game"]?.slides.first?.browser != nil)
+        #expect(decks.values.filter { $0.id != "shepherd-p1-game" }.allSatisfy { $0.slides.isEmpty })
         // Once filled in, nothing more to do.
         #expect(StudentsNight.shaping(shaped.service, planID: "p1", hangTimeID: "students-hang-time") == nil)
     }

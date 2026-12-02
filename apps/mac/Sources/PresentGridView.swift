@@ -760,6 +760,8 @@ struct SlideGridBody: View {
     @State private var livestreamPrompt: LivestreamPromptRequest?
 
     @State private var autoAdvanceTarget: AutoAdvanceTarget?
+    /// The slide whose Browser… sheet is open.
+    @State private var browserSlideID: String?
 
     @State private var selectedOccurrences: Set<Int> = []
 
@@ -1024,6 +1026,11 @@ struct SlideGridBody: View {
         .sheet(item: $actionPlacement) { placement in
             ActionPlacementSheet(model: model, draft: placement.draft) { action in
                 addAction(action, to: placement.slideIDs)
+            }
+        }
+        .sheet(isPresented: Binding(get: { browserSlideID != nil }, set: { if !$0 { browserSlideID = nil } })) {
+            if let id = browserSlideID {
+                BrowserSlideSheet(model: model, presentationID: presentation.id, slideID: id)
             }
         }
         .sheet(item: $autoAdvanceTarget) { target in
@@ -1491,6 +1498,7 @@ struct SlideGridBody: View {
             autoAdvanceTarget = AutoAdvanceTarget(slideIDs: [slide.id], name: slide.name)
         }
         SlideVideoEndMenu(model: model, presentationID: presentation.id, slide: slide)
+        BrowserSlideMenu(model: model, presentationID: presentation.id, slide: slide, editing: $browserSlideID)
         Button(presentation.autoAdvance == nil ? "Slide Show…" : "Slide Show… ✓") {
             slideShowPresented = true
         }
@@ -2305,7 +2313,7 @@ struct SlideTile: View {
 
     private var hasBadges: Bool {
         stepCount > 0 || hasAnySteps || slide.autoAdvance != nil || !actionBadges.isEmpty || slide.sourceEvent != nil
-            || videoEnd != nil
+            || videoEnd != nil || slide.browser != nil
     }
 
     /// What the slide's video does at its end, for its badge (none while
@@ -2358,6 +2366,14 @@ struct SlideTile: View {
             Glyph(kind: .timers, size: 10)
                 .foregroundStyle(.secondary)
                 .tileHelp(autoAdvanceSummary(advance))
+        }
+        if let browser = slide.browser {
+            Image(systemName: "globe")
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(BrowserSlides.isReady(browser) ? Color.secondary : Color.orange)
+                .tileHelp(BrowserSlides.isReady(browser)
+                    ? "Browser: \(browser.url ?? browser.mirrorTitle ?? "a browser window"). Right-click › Browser… to change it."
+                    : "Browser slide with no address yet: right-click › Browser…")
         }
         if let end = videoEnd {
             Image(systemName: SlideVideoEndMenu.symbol(end))

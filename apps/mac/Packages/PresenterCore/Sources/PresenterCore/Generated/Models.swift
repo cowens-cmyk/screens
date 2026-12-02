@@ -811,8 +811,9 @@ public struct Slide: Codable, Sendable, Equatable, Identifiable {
     public var stageLayoutId: String?
     public var sourceEvent: WebsiteEventTag?
     public var videoEnd: MediaEndAction?
+    public var browser: BrowserSource?
 
-    public init(id: String, name: String, objects: [SlideObject], background: CueMedia? = nil, backgroundFill: ObjectFill? = nil, sectionId: String? = nil, folder: String? = nil, themeSlideName: String? = nil, themeId: String? = nil, unthemed: Bool? = nil, overrideDesigns: [OverrideDesign]? = nil, actions: [SlideAction]? = nil, notes: String? = nil, autoAdvance: AutoAdvance? = nil, transition: Transition? = nil, animationOrder: [String]? = nil, buildOrder: [String]? = nil, keepWords: Bool? = nil, history: [SlideVersion]? = nil, lookPresetId: String? = nil, streamDesign: StreamDesign? = nil, sideTVsMediaId: String? = nil, stageLayoutId: String? = nil, sourceEvent: WebsiteEventTag? = nil, videoEnd: MediaEndAction? = nil) {
+    public init(id: String, name: String, objects: [SlideObject], background: CueMedia? = nil, backgroundFill: ObjectFill? = nil, sectionId: String? = nil, folder: String? = nil, themeSlideName: String? = nil, themeId: String? = nil, unthemed: Bool? = nil, overrideDesigns: [OverrideDesign]? = nil, actions: [SlideAction]? = nil, notes: String? = nil, autoAdvance: AutoAdvance? = nil, transition: Transition? = nil, animationOrder: [String]? = nil, buildOrder: [String]? = nil, keepWords: Bool? = nil, history: [SlideVersion]? = nil, lookPresetId: String? = nil, streamDesign: StreamDesign? = nil, sideTVsMediaId: String? = nil, stageLayoutId: String? = nil, sourceEvent: WebsiteEventTag? = nil, videoEnd: MediaEndAction? = nil, browser: BrowserSource? = nil) {
         self.id = id
         self.name = name
         self.objects = objects
@@ -838,6 +839,21 @@ public struct Slide: Codable, Sendable, Equatable, Identifiable {
         self.stageLayoutId = stageLayoutId
         self.sourceEvent = sourceEvent
         self.videoEnd = videoEnd
+        self.browser = browser
+    }
+}
+
+public struct BrowserSource: Codable, Sendable, Equatable {
+    public var url: String?
+    public var mirrorBundleId: String?
+    public var mirrorTitle: String?
+    public var cropTop: Double?
+
+    public init(url: String? = nil, mirrorBundleId: String? = nil, mirrorTitle: String? = nil, cropTop: Double? = nil) {
+        self.url = url
+        self.mirrorBundleId = mirrorBundleId
+        self.mirrorTitle = mirrorTitle
+        self.cropTop = cropTop
     }
 }
 
