@@ -11,6 +11,46 @@ public enum BrowserSlides {
         ("company.thebrowser.Browser", "Arc"), ("org.mozilla.firefox", "Firefox"), ("com.brave.Browser", "Brave"),
     ]
 
+    /// Sidekick Pro (youth games): its audience display, opened as a window
+    /// (Window › New Audience Display (Windowed)), is what goes on the
+    /// screens; its main window stays on the Mac as the control screen.
+    public static let sidekickBundleID = "com.downloadyouthministry.SidekickMobile"
+    public static let sidekickDisplayTitle = "Sidekick - Display"
+
+    /// Every app a slide can show a window of: the browsers and Sidekick Pro.
+    public static let apps: [(bundleID: String, name: String)] = browsers + [(sidekickBundleID, "Sidekick Pro")]
+
+    public static func appName(_ bundleID: String?) -> String {
+        apps.first { $0.bundleID == bundleID }?.name ?? "browser"
+    }
+
+    /// A slide that shows Sidekick Pro's audience display, live.
+    public static func newSidekickSlide(id: String = UUID().uuidString) -> Slide {
+        Slide(id: id, name: "Sidekick Pro", objects: [], unthemed: true,
+              browser: BrowserSource(mirrorBundleId: sidekickBundleID, mirrorTitle: sidekickDisplayTitle))
+    }
+
+    public static func isSidekick(_ source: BrowserSource?) -> Bool {
+        source?.mirrorBundleId == sidekickBundleID
+    }
+
+    /// Which of an app's windows to show (an index into `windows`): the one
+    /// titled as chosen, else the one on screen, else the first. Sidekick
+    /// shows only its audience display, never the control window or the
+    /// stage display, so with no display open there's nothing to show.
+    public static func pickWindow(bundleID: String, title wanted: String?,
+                                  windows: [(title: String, onScreen: Bool)]) -> Int? {
+        let titles = windows.map { $0.title.lowercased() }
+        if bundleID == sidekickBundleID {
+            let exact = sidekickDisplayTitle.lowercased()
+            return titles.firstIndex(of: exact)
+                ?? titles.firstIndex { $0.hasPrefix("sidekick -") && $0.contains("display") && !$0.contains("stage") }
+        }
+        let wanted = (wanted ?? "").lowercased()
+        return titles.firstIndex { !wanted.isEmpty && $0.contains(wanted) }
+            ?? windows.firstIndex { $0.onScreen } ?? (windows.isEmpty ? nil : 0)
+    }
+
     /// How much to crop off the top of a mirrored browser window to hide its
     /// tabs and address bar.
     public static let browserBarHeight: Double = 80

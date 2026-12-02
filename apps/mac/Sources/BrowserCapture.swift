@@ -163,12 +163,42 @@ final class BrowserCapture {
             fail("no web address or window chosen")
             return nil
         }
-        let windows = await browserWindows(bundleID)
-        let title = source.mirrorTitle?.lowercased() ?? ""
-        let match = windows.first { !title.isEmpty && ($0.title ?? "").lowercased().contains(title) }
-            ?? windows.first { $0.isOnScreen } ?? windows.first
-        if match == nil { fail("no open \(BrowserSlides.browsers.first { $0.bundleID == bundleID }?.name ?? "browser") window") }
+        if bundleID == BrowserSlides.sidekickBundleID { return await waitForSidekickDisplay() }
+        let match = await pick(bundleID)
+        if match == nil { fail("no open \(BrowserSlides.appName(bundleID)) window") }
         return match
+    }
+
+    private func pick(_ bundleID: String) async -> SCWindow? {
+        let windows = await browserWindows(bundleID)
+        let index = BrowserSlides.pickWindow(
+            bundleID: bundleID, title: source.mirrorTitle,
+            windows: windows.map { (title: $0.title ?? "", onScreen: $0.isOnScreen) })
+        return index.map { windows[$0] }
+    }
+
+    /// Sidekick Pro's audience display: Sidekick is started when it isn't
+    /// running, and the slide waits (as long as it's up) for the display
+    /// window, so opening it in Sidekick after the slide goes up still works.
+    private func waitForSidekickDisplay() async -> SCWindow? {
+        let bundleID = BrowserSlides.sidekickBundleID
+        if NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty,
+           let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.activates = false
+            _ = try? await NSWorkspace.shared.openApplication(at: app, configuration: configuration)
+            note("started Sidekick Pro")
+        }
+        var told = false
+        while !stopped {
+            if let window = await pick(bundleID) { return window }
+            if !told {
+                told = true
+                fail("open Sidekick's audience display: in Sidekick Pro, Window › New Audience Display (Windowed)")
+            }
+            try? await Task.sleep(for: .seconds(1))
+        }
+        return nil
     }
 
     // MARK: Recording it
