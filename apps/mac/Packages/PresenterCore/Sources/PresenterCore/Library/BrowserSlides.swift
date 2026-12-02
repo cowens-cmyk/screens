@@ -35,16 +35,23 @@ public enum BrowserSlides {
         Slide(id: id, name: "Browser", objects: [], unthemed: true, browser: BrowserSource(url: url))
     }
 
-    /// The Hope Students Game deck with its Browser slide (after any slide it
-    /// already has, the Hope Students background first). Nil when it has one.
+    /// The Hope Students Game deck with its Browser slide, after the Hope
+    /// Students background (a copy of `firstSlide`) when the deck has no
+    /// slide of its own yet. A deck that got its Browser slide before the
+    /// background was found gets the background in front. Nil when there's
+    /// nothing to add.
     public static func addingBrowserSlide(to deck: Presentation, firstSlide: Slide?) -> Presentation? {
-        guard !deck.slides.contains(where: { $0.browser != nil }) else { return nil }
         var deck = deck
-        if deck.slides.isEmpty, var first = firstSlide {
+        var changed = false
+        if !deck.slides.contains(where: { $0.browser == nil }), var first = firstSlide {
             first.id = UUID().uuidString
-            deck.slides.append(first)
+            deck.slides.insert(first, at: 0)
+            changed = true
         }
-        deck.slides.append(newSlide())
-        return deck
+        if !deck.slides.contains(where: { $0.browser != nil }) {
+            deck.slides.append(newSlide())
+            changed = true
+        }
+        return changed ? deck : nil
     }
 }

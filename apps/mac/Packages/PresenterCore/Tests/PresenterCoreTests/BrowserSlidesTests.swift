@@ -21,4 +21,14 @@ struct BrowserSlidesTests {
         #expect(made.slides[1].unthemed == true)
         #expect(BrowserSlides.addingBrowserSlide(to: made, firstSlide: background) == nil)
     }
+
+    @Test func aBrowserOnlyDeckGetsTheBackgroundInFront() throws {
+        let background = Slide(id: "bg", name: "HS Background", objects: [])
+        let early = Presentation(id: "g", name: "Game", presentationKind: .deck, themeId: "",
+                                 slides: [BrowserSlides.newSlide(id: "b")])
+        #expect(BrowserSlides.addingBrowserSlide(to: early, firstSlide: nil) == nil)
+        let fixed = try #require(BrowserSlides.addingBrowserSlide(to: early, firstSlide: background))
+        #expect(fixed.slides.map(\.name) == ["HS Background", "Browser"])
+        #expect(fixed.slides[1].id == "b")
+    }
 }
