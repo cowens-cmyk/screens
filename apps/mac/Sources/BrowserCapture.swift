@@ -65,6 +65,14 @@ final class BrowserCapture {
         frames.value = nil
     }
 
+    /// Application Support/Screens/Browser Profile.
+    static var profileDirectory: URL {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let dir = support.appendingPathComponent("Screens/Browser Profile", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
     // MARK: Finding the window
 
     private func browserWindows(_ bundleID: String) async -> [SCWindow] {
@@ -83,10 +91,21 @@ final class BrowserCapture {
             return nil
         }
         let before = Set(await browserWindows(Self.chromeBundleID).map(\.windowID))
+        // Screens' own Chrome profile: a Chrome of its own (so the size is
+        // honored and only its sound reaches the mixer), with its own
+        // sign-ins for game sites, kept between nights. A Chrome already
+        // running only brings itself forward, so this always starts a new
+        // copy; when Screens' Chrome is already up, that copy hands the
+        // window to it and quits.
         let configuration = NSWorkspace.OpenConfiguration()
-        configuration.createsNewApplicationInstance = false
+        configuration.createsNewApplicationInstance = true
+        configuration.activates = false
         configuration.arguments = [
-            "--app=\(url)", "--window-size=\(Int(Self.size.width)),\(Int(Self.size.height))", "--new-window",
+            "--user-data-dir=\(Self.profileDirectory.path)",
+            "--no-first-run", "--no-default-browser-check",
+            "--autoplay-policy=no-user-gesture-required",
+            "--window-size=\(Int(Self.size.width)),\(Int(Self.size.height))", "--window-position=0,0",
+            "--app=\(url)",
         ]
         do {
             _ = try await NSWorkspace.shared.openApplication(at: chrome, configuration: configuration)
@@ -94,8 +113,7 @@ final class BrowserCapture {
             fail("Chrome didn't open: \(error.localizedDescription)")
             return nil
         }
-        // Chrome passes the arguments to the copy already running, which
-        // opens the window a moment later.
+        // The window shows up a moment later.
         for _ in 0 ..< 40 {
             if stopped { return nil }
             if let new = await browserWindows(Self.chromeBundleID).first(where: { !before.contains($0.windowID) }) {
