@@ -1575,6 +1575,11 @@
           "name": "sourceEvent",
           "type": "WebsiteEventTag",
           "optional": true
+        },
+        {
+          "name": "videoEnd",
+          "type": "MediaEndAction",
+          "optional": true
         }
       ]
     },

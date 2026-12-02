@@ -598,6 +598,7 @@ final class ServiceControls {
         cancelAutoAdvance()
 
         if !keepingMediaAdvance { cancelMediaAdvance() }
+        armVideoEndClear(for: slide, in: presentation)
 
         guard effectiveAdvance(
             slide: slide, presentation: presentation
@@ -647,13 +648,76 @@ final class ServiceControls {
         advanceTimedContext = .slide(slideID)
     }
 
-    /// The slide's timing (its own, else its presentation's), else the
-    /// Video End timing set on its video in the Media inspector.
+    /// The slide's timing (its own, else its presentation's), else what its
+    /// video does at its end (SlideVideoEnd): a video that plays once in
+    /// front goes on to the next slide unless it's set otherwise.
     private func effectiveAdvance(slide: Slide, presentation: Presentation?) -> AutoAdvance? {
-        let video = slide.background.flatMap { appModel.media($0.mediaId) }
-            .flatMap { $0.mediaKind == .video ? $0.autoAdvance : nil }
-        return TransitionPlayback.advance(
-            slide: slide.autoAdvance, presentation: presentation?.autoAdvance, video: video)
+        if case .advance(let advance) = videoEndOutcome(slide: slide, presentation: presentation) { return advance }
+        return nil
+    }
+
+    func videoEndOutcome(slide: Slide, presentation: Presentation?) -> SlideVideoEnd.Outcome {
+        let found = slideVideo(slide)
+        return SlideVideoEnd.outcome(
+            slideAdvance: slide.autoAdvance, presentationAdvance: presentation?.autoAdvance,
+            slideEnd: slide.videoEnd, video: found?.item, inFront: found?.inFront ?? false,
+            cueLoops: found?.loops)
+    }
+
+    /// The slide's video: its background, or a video filling an object;
+    /// whether it plays in front, and whether the slide makes it loop.
+    func slideVideo(_ slide: Slide) -> (item: MediaItem, inFront: Bool, loops: Bool?)? {
+        if let background = slide.background, !background.mediaId.isEmpty,
+           let item = appModel.media(background.mediaId), item.mediaKind == .video {
+            return (item, isForegroundVideo(background), background.loops)
+        }
+        for object in slide.objects {
+            guard let id = SlideSceneBuilder.fillMediaID(object),
+                  let item = appModel.media(id), item.mediaKind == .video
+            else { continue }
+            return (item, true, nil)
+        }
+        return nil
+    }
+
+    /// A slide whose video is set to Fade to Black or Clear: its video comes
+    /// down when it ends.
+    private var videoEndClearPoll: Timer?
+
+    private func armVideoEndClear(for slide: Slide, in presentation: Presentation?) {
+        videoEndClearPoll?.invalidate()
+        videoEndClearPoll = nil
+        guard case .clear(let fade) = videoEndOutcome(slide: slide, presentation: presentation),
+              let mediaID = autoAdvanceMediaID(for: slide)
+        else { return }
+        let slideID = slide.id
+        let armedAt = Date()
+        let poll = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.videoEndClearTick(slideID: slideID, mediaID: mediaID, fade: fade, armedAt: armedAt) }
+        }
+        RunLoop.main.add(poll, forMode: .common)
+        videoEndClearPoll = poll
+    }
+
+    private func videoEndClearTick(slideID: String, mediaID: String, fade: Bool, armedAt: Date) {
+        guard state.liveSlide?.slide.id == slideID,
+              let layer = state.liveMedia.first(where: { $0.value.mediaId == mediaID })?.key
+        else {
+            // The slide moved on or its video went: nothing to take down.
+            if Date().timeIntervalSince(armedAt) > Self.autoAdvanceWatchGraceSeconds {
+                videoEndClearPoll?.invalidate()
+                videoEndClearPoll = nil
+            }
+            return
+        }
+        guard let transport = render.media.transport(id: mediaID), !transport.isLooping,
+              MediaTransportController.isFinished(transport, at: Date()) else { return }
+        videoEndClearPoll?.invalidate()
+        videoEndClearPoll = nil
+        render.nextLiveTransitions[layer] = fade
+            ? SceneTransition(kind: .dissolve, duration: 1.0) : SceneTransition(kind: .cut, duration: 0)
+        state.clear(layer: layer, atHostTime: CACurrentMediaTime())
+        apply()
     }
 
     /// The plan's Transition: its item, or its presentation however it's
