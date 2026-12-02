@@ -262,7 +262,6 @@ final class ShepherdSync {
                     // plan doesn't give the night itself (PlanSkeletons).
                     let laidOut = PlanSkeletons.studentsNight(service, planID: planID) ?? service
                     let shaped = StudentsNight.shaping(laidOut, planID: planID, hangTimeID: hangTime)
-                    guard laidOut != service || shaped != nil else { continue }
                     for deck in shaped?.presentations ?? [] where model.libraryEntry(deck.id) == nil {
                         _ = try? await model.createInDrive(deck).value
                     }
@@ -278,6 +277,8 @@ final class ShepherdSync {
                             _ = model.updatePresentation(gameID) { $0.slides = slides }
                         }
                     }
+                    // A night already laid out and shaped needs nothing more.
+                    guard laidOut != service || shaped != nil else { continue }
                     model.updateMainService(service.id) { plan in
                         // Worked out again on the plan as the write finds it.
                         if let laid = PlanSkeletons.studentsNight(plan, planID: planID) { plan = laid }
