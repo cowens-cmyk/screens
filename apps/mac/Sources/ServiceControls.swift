@@ -2066,6 +2066,35 @@ final class ServiceControls {
         syncFlashClock()
     }
 
+    /// Clear All from its big button, the bar under the slides, the Clear
+    /// popover and F1: everything on the audience screens and side TVs fades
+    /// to black over a second, all sound fades out with it, and nothing is
+    /// over the camera on the livestream until the next item goes up. Black
+    /// goes off (the screens are black anyway). The stage keeps its layout.
+    /// clearAll() itself (actions, the API) is unchanged.
+    func clearEverything() {
+        let fade = SceneTransition(kind: .dissolve, duration: Self.clearEverythingSeconds)
+        for layer in LayerKind.allCases { render.nextLiveTransitions[layer] = fade }
+        if state.isBlack { state.setBlack(false) }
+        settlePending()
+        actionRouter?.cancelPendingDelayedActions()
+        state.clearAll(includingAudio: true, protecting: [])
+        audio.stop(fade: Self.clearEverythingSeconds)
+        endedPlanMediaItemID = nil
+        if state.liveSlide == nil {
+            setLivePlace(nil, nil)
+            cancelAutoAdvance()
+        }
+        cancelMediaAdvance()
+        refreshNextSlide()
+        apply()
+        syncFlashClock()
+        ShowSetup.shared.streamMode = .off
+        DiagnosticsStore.shared.note("show.clearEverything", detail: "faded to black, audio out, stream transparent")
+    }
+
+    static let clearEverythingSeconds: Double = 1.0
+
     /// Black is on: the audience screens and the livestream show solid black
     /// over what's live. See ShowState.isBlack for what ends it.
     var isBlack: Bool { state.isBlack }

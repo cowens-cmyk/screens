@@ -322,7 +322,7 @@ final class KeyInController {
             for row in controls.media.rows { controls.media.resetToStart(row.id) }
         case .openKeyboardSettings: openKeyboardSettings()
         case .resetSermonTimer: controls.resetSermonTimer()
-        case .clearAll: controls.clearAll()
+        case .clearAll: controls.clearEverything()
         case .clearSlides: controls.clear(function: .slides)
         case .clearMedia: controls.clear(function: .media)
         case .clearAlerts: controls.clear(function: .alerts)

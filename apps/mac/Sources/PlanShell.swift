@@ -607,14 +607,21 @@ struct PlanShell: View {
             foldedWidth: nil, foldedHeight: ShellMetrics.stripHeight,
             foldedRadius: ShellMetrics.stripRadius, openWidth: ShellMetrics.screensWidth
         ) {
-            Button { clickPanel(.screens) } label: {
-                ScreensStrip(
-                    render: render, controls: controls,
-                    screens: MonitorsPanel.shownScreens(render: render, setup: ShowSetup.shared, hiddenList: hiddenScreens))
+            HStack(spacing: 0) {
+                Button { clickPanel(.screens) } label: {
+                    ScreensStrip(
+                        render: render, controls: controls,
+                        screens: MonitorsPanel.shownScreens(render: render, setup: ShowSetup.shared, hiddenList: hiddenScreens))
+                }
+                .buttonStyle(.plain)
+                .focusEffectDisabled()
+                .help("The screens. Point at them to look, click to keep them open\(KeyMapStore.shared.map.helpKeys(for: .toggleRightPanels)).")
+                // Folded, Clear All stays one click away.
+                if let controls {
+                    ClearAllBar(controls: controls, compact: true)
+                        .padding(.trailing, 10)
+                }
             }
-            .buttonStyle(.plain)
-            .focusEffectDisabled()
-            .help("The screens. Point at them to look, click to keep them open\(KeyMapStore.shared.map.helpKeys(for: .toggleRightPanels)).")
         } open: {
             screensColumn(render, pinned: screensBox.isPinned)
         }

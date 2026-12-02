@@ -120,8 +120,8 @@ final class AudioPlayer {
         startPolling()
     }
 
-    func stop() {
-        engine.stop(fade: transportFade())
+    func stop(fade: Double? = nil) {
+        engine.stop(fade: fade ?? transportFade())
         defer { onTransportChanged?() }
         queue = nil
         repeatOverride = nil
@@ -556,8 +556,8 @@ final class AudioController {
         return replaced
     }
 
-    func stop() {
-        for player in players { player.stop() }
+    func stop(fade: Double? = nil) {
+        for player in players { player.stop(fade: fade) }
         players = []
         onPlayersChanged?()
         onTransportChanged?()
