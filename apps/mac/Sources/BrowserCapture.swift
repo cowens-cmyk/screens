@@ -21,7 +21,7 @@ final class BrowserCapture {
     }
 
     let slideID: String
-    let source: BrowserSource
+    private(set) var source: BrowserSource
     let engineID: String
     private(set) var state: State = .starting
     @ObservationIgnored let frames = Locked<CVPixelBuffer?>(nil)
@@ -34,6 +34,12 @@ final class BrowserCapture {
     /// Screens' own Chrome, when this slide opened it: quit when the slide
     /// leaves the screens so its sound stops too (Clear All included).
     @ObservationIgnored private var ownChromePID: pid_t?
+    /// The page zoom of a slide opened from its address (Screens' Chrome).
+    @ObservationIgnored private var pageZoom: ChromePageZoom?
+    /// The shown window's size and the recording's settings, for zooming
+    /// a shown window's picture while it's up.
+    @ObservationIgnored private var contentRect: CGRect?
+    @ObservationIgnored private var streamConfiguration: SCStreamConfiguration?
 
     static let chromeBundleID = "com.google.Chrome"
     private static var ownChromePIDs = Set<pid_t>()
@@ -69,6 +75,8 @@ final class BrowserCapture {
         if let audioStream { Task { try? await audioStream.stopCapture() } }
         stream = nil
         output = nil
+        pageZoom?.close()
+        pageZoom = nil
         audioStream = nil
         audioOutput = nil
         if let pid = ownChromePID {
@@ -123,6 +131,9 @@ final class BrowserCapture {
             // Sound from Chrome itself rather than a helper, so recording
             // Chrome hears it.
             "--disable-features=AudioServiceOutOfProcess",
+            // Zoom from Screens' control bar: on this Mac only, any free
+            // port, for this profile's Chrome alone.
+            "--remote-debugging-port=0",
             "--window-size=\(Int(Self.size.width)),\(Int(Self.size.height))", "--window-position=0,0",
             "--app=\(url)",
         ]
@@ -208,11 +219,8 @@ final class BrowserCapture {
         let configuration = SCStreamConfiguration()
         configuration.width = Int(Self.size.width)
         configuration.height = Int(Self.size.height)
-        let crop = source.cropTop ?? 0
-        if crop > 0 {
-            let rect = filter.contentRect
-            configuration.sourceRect = CGRect(x: 0, y: crop, width: rect.width, height: max(rect.height - crop, 100))
-        }
+        contentRect = filter.contentRect
+        if let rect = pictureRect() { configuration.sourceRect = rect }
         configuration.scalesToFit = true
         configuration.preservesAspectRatio = true
         configuration.minimumFrameInterval = CMTime(value: 1, timescale: 30)
@@ -243,9 +251,53 @@ final class BrowserCapture {
         }
         self.stream = stream
         self.output = output
+        streamConfiguration = configuration
         state = .capturing
         note("capturing \(window.owningApplication?.applicationName ?? "browser") window \"\(window.title ?? "")\"")
+        if let url = BrowserSlides.normalized(source.url) {
+            pageZoom = ChromePageZoom(profile: Self.profileDirectory, url: url)
+            let zoom = BrowserSlides.zoom(source)
+            if abs(zoom - 1) > 0.001 { await applyPageZoom(zoom) }
+        }
         if let app = window.owningApplication { await captureSound(of: app) }
+    }
+
+    // MARK: Zoom
+
+    /// The part of the window that fills the screens: a shown window's
+    /// crop and enlargement (a page opened from its address zooms as a
+    /// page instead, so it's recorded whole).
+    private func pictureRect() -> CGRect? {
+        guard let rect = contentRect else { return nil }
+        let pageMode = BrowserSlides.normalized(source.url) != nil
+        let zoom = pageMode ? 1 : BrowserSlides.zoom(source)
+        let crop = source.cropTop ?? 0
+        guard crop > 0 || zoom > 1.001 else { return nil }
+        return BrowserSlides.pictureRect(content: CGRect(origin: .zero, size: rect.size), cropTop: crop, zoom: zoom)
+    }
+
+    /// Zooms while the slide is up: the page, or the shown window's picture.
+    func setZoom(_ zoom: Double) {
+        let wanted: Double? = abs(zoom - 1) < 0.001 ? nil : zoom
+        guard wanted != source.zoom else { return }
+        source.zoom = wanted
+        if BrowserSlides.normalized(source.url) != nil {
+            Task { await applyPageZoom(BrowserSlides.zoom(source)) }
+        } else if let stream, let configuration = streamConfiguration, let size = contentRect?.size {
+            configuration.sourceRect = pictureRect() ?? CGRect(origin: .zero, size: size)
+            Task {
+                do { try await stream.updateConfiguration(configuration) } catch {
+                    note("zoom didn't apply: \(error.localizedDescription)")
+                }
+            }
+            note("picture zoom \(Int((BrowserSlides.zoom(source) * 100).rounded()))%")
+        }
+    }
+
+    private func applyPageZoom(_ zoom: Double) async {
+        guard let pageZoom, !stopped else { return }
+        let applied = await pageZoom.apply(zoom)
+        note(applied ? "page zoom \(Int((zoom * 100).rounded()))%" : "page zoom couldn't reach Chrome (reopen the slide)")
     }
 
     /// The browser's sound: everything the window's app and its helper
