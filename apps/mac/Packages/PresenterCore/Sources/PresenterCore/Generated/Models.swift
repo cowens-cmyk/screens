@@ -848,12 +848,14 @@ public struct BrowserSource: Codable, Sendable, Equatable {
     public var mirrorBundleId: String?
     public var mirrorTitle: String?
     public var cropTop: Double?
+    public var zoom: Double?
 
-    public init(url: String? = nil, mirrorBundleId: String? = nil, mirrorTitle: String? = nil, cropTop: Double? = nil) {
+    public init(url: String? = nil, mirrorBundleId: String? = nil, mirrorTitle: String? = nil, cropTop: Double? = nil, zoom: Double? = nil) {
         self.url = url
         self.mirrorBundleId = mirrorBundleId
         self.mirrorTitle = mirrorTitle
         self.cropTop = cropTop
+        self.zoom = zoom
     }
 }
 

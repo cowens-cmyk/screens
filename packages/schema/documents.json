@@ -1610,6 +1610,11 @@
           "name": "cropTop",
           "type": "double",
           "optional": true
+        },
+        {
+          "name": "zoom",
+          "type": "double",
+          "optional": true
         }
       ]
     },

@@ -2383,12 +2383,39 @@ final class ServiceControls {
         }
     }
 
+    /// The live Browser or Sidekick slide's zoom, while one is up.
+    var browserZoom: Double? { browserCapture.map { BrowserSlides.zoom($0.source) } }
+
+    func canZoomBrowser(by step: Int) -> Bool {
+        guard let capture = browserCapture else { return false }
+        return BrowserSlides.steppedZoom(capture.source, by: step) != nil
+    }
+
+    /// Zooms the live Browser slide in (+1), out (−1) or back to 100% (0),
+    /// live, and keeps the zoom on the slide for next time.
+    func zoomBrowser(by step: Int) {
+        guard let capture = browserCapture,
+              let zoom = BrowserSlides.steppedZoom(capture.source, by: step)
+        else { return }
+        capture.setZoom(zoom)
+        let stored: Double? = abs(zoom - 1) < 0.001 ? nil : zoom
+        if let live = state.liveSlide, live.slide.id == capture.slideID, let presentationID = live.presentation?.id {
+            _ = appModel.updateSlide(presentationID: presentationID, slideID: capture.slideID, undoLabel: "Zoom") { slide in
+                slide.browser?.zoom = stored
+            }
+        }
+        DiagnosticsStore.shared.note("browser.slide", detail: "zoom \(Int((zoom * 100).rounded()))%")
+    }
+
     private func syncBrowser() {
         let slide = state.liveSlide?.slide
         let wanted = slide.flatMap { slide in
             slide.browser.flatMap { BrowserSlides.isReady($0) ? (slide.id, $0) : nil }
         }
-        if let current = browserCapture, current.slideID == wanted?.0, current.source == wanted?.1 { return }
+        // Zoom alone changes the window in place (the live capture holds it
+        // while the slide is up), never opening it again.
+        if let current = browserCapture, let wanted, current.slideID == wanted.0,
+           BrowserSlides.sameExceptZoom(current.source, wanted.1) { return }
         if let old = browserCapture {
             old.stop()
             browserCapture = nil

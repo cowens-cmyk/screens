@@ -17,6 +17,7 @@ struct BrowserSlideSheet: View {
     @State private var windows: [(bundleID: String, app: String, title: String)] = []
     @State private var chosen = ""
     @State private var hideBar = true
+    @State private var zoom = 1.0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -49,6 +50,12 @@ struct BrowserSlideSheet: View {
                 Text("When this slide goes up, Screens opens the address in its own Chrome window (no tabs or address bar), sized for the screens, and shows it on every screen. Click in that window to run it.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            Picker("Zoom", selection: $zoom) {
+                ForEach(BrowserSlides.zoomSteps.filter { $0 >= (mirror || sidekick ? 1 : 0) }, id: \.self) { step in
+                    Text("\(Int((step * 100).rounded()))%").tag(step)
+                }
+            }
+            .help("How big it shows on the screens; change it live from the bar under the slides")
             HStack {
                 Button("Remove Browser", role: .destructive) { save(nil) }
                 Spacer()
@@ -68,16 +75,21 @@ struct BrowserSlideSheet: View {
     }
 
     private var source: BrowserSource {
+        var made: BrowserSource
         if sidekick {
-            return BrowserSlides.newSidekickSlide().browser ?? BrowserSource()
-        }
-        if mirror {
+            made = BrowserSlides.newSidekickSlide().browser ?? BrowserSource()
+        } else if mirror {
             let parts = chosen.split(separator: "|", maxSplits: 1).map(String.init)
-            return BrowserSource(
+            made = BrowserSource(
                 mirrorBundleId: parts.first, mirrorTitle: parts.count > 1 ? parts[1] : nil,
                 cropTop: hideBar ? BrowserSlides.browserBarHeight : nil)
+        } else {
+            made = BrowserSource(url: BrowserSlides.normalized(url))
         }
-        return BrowserSource(url: BrowserSlides.normalized(url))
+        made.zoom = abs(zoom - 1) < 0.001 ? nil : zoom
+        made.zoom = made.zoom.map { _ in BrowserSlides.zoom(made) }
+        if made.zoom == 1 { made.zoom = nil }
+        return made
     }
 
     private func save(_ source: BrowserSource?) {
@@ -94,6 +106,8 @@ struct BrowserSlideSheet: View {
         sidekick = BrowserSlides.isSidekick(current)
         mirror = current?.mirrorBundleId != nil && !sidekick
         hideBar = current.map { ($0.cropTop ?? 0) > 0 } ?? true
+        let stored = BrowserSlides.zoom(current)
+        zoom = BrowserSlides.zoomSteps.min { abs($0 - stored) < abs($1 - stored) } ?? 1
         let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
         let names = Dictionary(BrowserSlides.browsers.map { ($0.bundleID, $0.name) }, uniquingKeysWith: { a, _ in a })
         windows = (content?.windows ?? []).compactMap { window in

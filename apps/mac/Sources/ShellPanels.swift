@@ -667,9 +667,12 @@ struct ScreensStrip: View {
 /// Every piece is a capsule, the same height.
 struct ShowControlBar: View {
     let controls: ServiceControls
-    /// About as wide as it draws with the microphone showing; the bottom bar
-    /// lays the slide size control out around it.
-    static let width: CGFloat = 260
+    /// About as wide as it draws with the microphone showing (and the zoom,
+    /// while a Browser slide is up); the bottom bar lays the slide size
+    /// control out around it.
+    static func width(_ controls: ServiceControls?) -> CGFloat {
+        controls?.browserZoom == nil ? 260 : 410
+    }
     static let height: CGFloat = 36
     @State private var clearTaps = 0
     @State private var timerShown = false
@@ -710,6 +713,11 @@ struct ShowControlBar: View {
                     SermonTimerMenu(controls: controls)
                 }
 
+                if let zoom = controls.browserZoom {
+                    BrowserZoomControl(controls: controls, zoom: zoom)
+                        .transition(.opacity)
+                }
+
                 Button {
                     clearTaps += 1
                     controls.clearEverything()
@@ -729,6 +737,39 @@ struct ShowControlBar: View {
             .fixedSize()
         }
         .animation(HopeMotion.bubble(reduced: reduceMotion), value: listening)
+    }
+}
+
+/// While a Browser or Sidekick slide is up: zoom out, the zoom (click for
+/// 100%), zoom in. A page zooms as a page; a shown window only enlarges.
+struct BrowserZoomControl: View {
+    let controls: ServiceControls
+    let zoom: Double
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Button { controls.zoomBrowser(by: -1) } label: {
+                Image(systemName: "minus.magnifyingglass").frame(width: 26, height: 26).contentShape(Rectangle())
+            }
+            .disabled(!controls.canZoomBrowser(by: -1))
+            .help("Zoom out")
+            Button { controls.zoomBrowser(by: 0) } label: {
+                Text("\(Int((zoom * 100).rounded()))%")
+                    .font(.callout.weight(.semibold).monospacedDigit())
+                    .frame(minWidth: 46)
+                    .contentShape(Rectangle())
+            }
+            .help("Back to 100%")
+            Button { controls.zoomBrowser(by: 1) } label: {
+                Image(systemName: "plus.magnifyingglass").frame(width: 26, height: 26).contentShape(Rectangle())
+            }
+            .disabled(!controls.canZoomBrowser(by: 1))
+            .help("Zoom in")
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 8)
+        .frame(height: ShowControlBar.height)
+        .glassEffect(.regular.interactive(), in: Capsule())
     }
 }
 

@@ -51,6 +51,66 @@ public enum BrowserSlides {
             ?? windows.firstIndex { $0.onScreen } ?? (windows.isEmpty ? nil : 0)
     }
 
+    // MARK: Zoom
+
+    /// The zoom steps, as a browser's own: a page opened from its address
+    /// is zoomed as a page (it lays out again, bigger or smaller); a window
+    /// shown as it is (Sidekick, a browser already open) can only be
+    /// enlarged, its middle filling the screens.
+    public static let zoomSteps: [Double] = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]
+
+    public static func zoom(_ source: BrowserSource?) -> Double {
+        guard let zoom = source?.zoom, zoom.isFinite, zoom > 0 else { return 1 }
+        return min(max(zoom, lowestZoom(source)), zoomSteps.last ?? 3)
+    }
+
+    /// A page zooms out too; a window's picture only in.
+    public static func lowestZoom(_ source: BrowserSource?) -> Double {
+        normalized(source?.url) != nil ? (zoomSteps.first ?? 0.5) : 1
+    }
+
+    /// The next step in (+1) or out (−1), or 100% (0); nil at the end.
+    public static func steppedZoom(_ source: BrowserSource?, by step: Int) -> Double? {
+        let current = zoom(source)
+        let next: Double?
+        switch step {
+        case 0: next = 1
+        case 1...: next = zoomSteps.first { $0 > current + 0.001 }
+        default: next = zoomSteps.last { $0 < current - 0.001 && $0 >= lowestZoom(source) }
+        }
+        guard let next, abs(next - current) > 0.001 else { return nil }
+        return next
+    }
+
+    /// Two settings that differ only in zoom: zooming the live slide
+    /// changes it in place rather than opening its window again.
+    public static func sameExceptZoom(_ a: BrowserSource, _ b: BrowserSource) -> Bool {
+        var a = a, b = b
+        a.zoom = nil
+        b.zoom = nil
+        return a == b
+    }
+
+    /// The part of a shown window that fills the screens: below the crop
+    /// at the top, and its middle 1/zoom when enlarged.
+    public static func pictureRect(content: CGRect, cropTop: Double, zoom: Double) -> CGRect {
+        let crop = max(0, min(cropTop, content.height - 100))
+        let width = content.width, height = content.height - crop
+        let zoom = max(zoom, 1)
+        let w = width / zoom, h = height / zoom
+        return CGRect(x: (width - w) / 2, y: crop + (height - h) / 2, width: w, height: h)
+    }
+
+    /// The page script for a zoom: the page drawn at that size, kept
+    /// through the page's own reloads.
+    public static func zoomScript(_ zoom: Double) -> String {
+        let value = abs(zoom - 1) < 0.001 ? "" : String(format: "%.2f", zoom)
+        return """
+        (() => { const z = "\(value)"; const a = () => { if (document.documentElement) document.documentElement.style.zoom = z; }; \
+        a(); document.addEventListener("DOMContentLoaded", a); })()
+        """
+    }
+
     /// How much to crop off the top of a mirrored browser window to hide its
     /// tabs and address bar.
     public static let browserBarHeight: Double = 80

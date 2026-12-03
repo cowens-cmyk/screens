@@ -12,6 +12,35 @@ struct BrowserSlidesTests {
         #expect(BrowserSlides.isReady(BrowserSource(mirrorBundleId: "com.google.Chrome")))
     }
 
+    @Test func pagesZoomBothWaysAndWindowsOnlyIn() {
+        let page = BrowserSource(url: "kahoot.it")
+        #expect(BrowserSlides.zoom(page) == 1)
+        #expect(BrowserSlides.steppedZoom(page, by: 1) == 1.1)
+        #expect(BrowserSlides.steppedZoom(page, by: -1) == 0.9)
+        #expect(BrowserSlides.steppedZoom(page, by: 0) == nil, "already 100%")
+        #expect(BrowserSlides.steppedZoom(BrowserSource(url: "kahoot.it", zoom: 3), by: 1) == nil)
+        #expect(BrowserSlides.steppedZoom(BrowserSource(url: "kahoot.it", zoom: 1.25), by: 0) == 1)
+        let window = BrowserSlides.newSidekickSlide().browser
+        #expect(BrowserSlides.steppedZoom(window, by: -1) == nil, "a window's picture can't zoom out")
+        #expect(BrowserSlides.steppedZoom(window, by: 1) == 1.1)
+        var zoomedWindow = window
+        zoomedWindow?.zoom = 0.5
+        #expect(BrowserSlides.zoom(zoomedWindow) == 1)
+        #expect(BrowserSlides.sameExceptZoom(page, BrowserSource(url: "kahoot.it", zoom: 2)))
+        #expect(!BrowserSlides.sameExceptZoom(page, BrowserSource(url: "blooket.com")))
+    }
+
+    @Test func anEnlargedWindowShowsItsMiddle() {
+        let content = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        #expect(BrowserSlides.pictureRect(content: content, cropTop: 0, zoom: 1) == content)
+        #expect(BrowserSlides.pictureRect(content: content, cropTop: 0, zoom: 2)
+            == CGRect(x: 480, y: 270, width: 960, height: 540))
+        #expect(BrowserSlides.pictureRect(content: content, cropTop: 80, zoom: 1)
+            == CGRect(x: 0, y: 80, width: 1920, height: 1000))
+        #expect(BrowserSlides.zoomScript(1.5).contains("\"1.50\""))
+        #expect(BrowserSlides.zoomScript(1).contains("const z = \"\""))
+    }
+
     @Test func sidekickShowsOnlyItsAudienceDisplay() {
         let id = BrowserSlides.sidekickBundleID
         let control = (title: "Sidekick Pro", onScreen: true)

@@ -502,8 +502,8 @@ struct PlanShell: View {
         if panelsShown {
             let sizeWanted = mode == .present && model.currentServiceID != nil
             let side = SlideSizeControl.width + 8
-            let sizeShown = sizeWanted && bottomBarWidth >= ShowControlBar.width + side
-            let balanced = sizeShown && bottomBarWidth >= ShowControlBar.width + side * 2
+            let sizeShown = sizeWanted && bottomBarWidth >= ShowControlBar.width(controls) + side
+            let balanced = sizeShown && bottomBarWidth >= ShowControlBar.width(controls) + side * 2
             HStack(spacing: 8) {
                 // Balances the slide size control, so the bar stays centred.
                 if balanced { Color.clear.frame(width: SlideSizeControl.width, height: 1) }
