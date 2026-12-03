@@ -28,6 +28,44 @@ import Testing
         })
     }
 
+    @Test func aWordSpelledOtherwiseKeepsItsChord() throws {
+        // The chart's "heav'nly" is the song's "heavenly": its chord stays
+        // on it, not on "song" after it.
+        let chart = try song("Verse 2\n[6m7]Which inspire your [5]heav'nly [4(2)]song")
+        let mine = try song("Verse 2\nWhich inspire your heavenly song")
+        let result = ShepherdChordMatch.matching(mine, to: chart)
+        let ref = try line(result.presentation, "Which inspire your heavenly song")
+        let chords = ChordEdits.chords(at: ref, in: result.presentation)
+        #expect(chords.map(\.symbol) == ["6m7", "5", "4(2)"])
+        #expect(chords.map(\.column) == [0, 19, 28])
+    }
+
+    @Test func aChordRowEndingAPartGoesAfterItsLastLine() throws {
+        // "[4m]  [5m]" after the chorus's last line: played at its end.
+        let chart = try song("Chorus\nShall [3]come to thee O [4m]I[7]sra[1m]el\n[4m]  [5m]")
+        let mine = try song("Chorus\nShall come to thee O Israel")
+        let result = ShepherdChordMatch.matching(mine, to: chart)
+        let ref = try line(result.presentation, "Shall come to thee O Israel")
+        let chords = ChordEdits.chords(at: ref, in: result.presentation)
+        #expect(chords.map(\.symbol) == ["3", "4m", "7", "1m", "4m", "5m"])
+        #expect(chords.suffix(2).allSatisfy { $0.column == ref.text.count })
+    }
+
+    @Test func aBarCountPartIsAChordPart() throws {
+        // "[4]  (1 bar)": the chord shows; "1 bar" doesn't.
+        let text = "Verse 1\n[1]Hello there\n\nBreakdown\n[4]  (1 bar)\n\nChorus\n[1]Holy forever"
+        let chart = try song(text)
+        var mine = chart
+        let names = Dictionary((mine.sections ?? []).map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+        let index = try #require(mine.slides.firstIndex { $0.sectionId.flatMap { names[$0] } == "Breakdown" })
+        mine.slides[index].objects = []
+        let result = ShepherdChordMatch.matching(mine, to: chart)
+        let object = try #require(ChordEdits.lyricObject(of: result.presentation.slides[index]))
+        #expect((object.chords ?? []).map(\.symbol) == ["4"])
+        #expect(object.text == "")
+        #expect(result.chordOnlySlides == 1)
+    }
+
     @Test func aSongAsTheChartBuildsItIsLeftAlone() throws {
         let chart = try song()
         let result = ShepherdChordMatch.matching(chart, to: chart)

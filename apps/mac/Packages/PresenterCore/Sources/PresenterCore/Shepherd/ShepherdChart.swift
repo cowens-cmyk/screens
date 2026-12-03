@@ -336,11 +336,41 @@ public struct ShepherdChart: Equatable, Sendable {
     }
 
     /// A section's stanzas as slide lines: tidied, chord-only lines gone.
+    /// In a part with words, a row of chords after a line ("[4m]  [5m]"
+    /// ending a chorus) is played at the end of that line, so its chords
+    /// go there rather than being lost.
     public func cleanedStanzas(_ section: Section, removePunctuation: Bool = true) -> [[String]] {
-        section.stanzas.map { stanza in
-            stanza.compactMap { LyricCleanup.cleanLine($0, removePunctuation: removePunctuation, chart: true) }
-                .filter { !$0.isEmpty }
-        }.filter { !$0.isEmpty }
+        var out: [[String]] = []
+        for stanza in section.stanzas {
+            var lines: [String] = []
+            for raw in stanza {
+                if section.hasLyrics, let row = Self.chordRow(raw) {
+                    if !lines.isEmpty {
+                        lines[lines.count - 1] += row
+                    } else if var previous = out.popLast() {
+                        previous[previous.count - 1] += row
+                        out.append(previous)
+                    }
+                    continue
+                }
+                if let line = LyricCleanup.cleanLine(raw, removePunctuation: removePunctuation, chart: true), !line.isEmpty {
+                    lines.append(line)
+                }
+            }
+            if !lines.isEmpty { out.append(lines) }
+        }
+        return out
+    }
+
+    /// A line of chords and no words ("[4m]  [5m]", "| [1] / / |"), as
+    /// "[4m][5m]"; nil for a line with any words.
+    static func chordRow(_ line: String) -> String? {
+        let parts = ChordMath.extractLine(line)
+        guard !parts.chords.isEmpty,
+              parts.text.unicodeScalars.allSatisfy({ !CharacterSet.alphanumerics.contains($0) })
+        else { return nil }
+        let chords = parts.chords.compactMap { LyricCleanup.cleanChordToken($0.symbol) }
+        return chords.isEmpty ? nil : chords.map { "[\($0)]" }.joined()
     }
 
     /// The chords of a part with no words (an intro, a turnaround), one row
