@@ -179,6 +179,13 @@ public enum ShepherdChordMatch {
             else { return nil }
             var chartToMine: [Int: Int] = [:]
             for (m, c) in pairs { chartToMine[c] = m }
+            // One word on each side between two that line up is the same
+            // word written another way ("heav'nly", "heavenly"): its chord
+            // stays on it rather than moving on to the next word.
+            let bounds = [(-1, -1)] + pairs + [(mine.count, part.words.count)]
+            for (a, b) in zip(bounds, bounds.dropFirst()) where b.0 - a.0 == 2 && b.1 - a.1 == 2 {
+                chartToMine[a.1 + 1] = a.0 + 1
+            }
             var wanted: [String: [ChordPlacement]] = [:]
             let byLine = Dictionary(grouping: part.words.indices, by: { lineID(part.words[$0].ref) })
             for ref in part.refs {
@@ -446,6 +453,15 @@ public enum ShepherdChordMatch {
 
     // MARK: Parts with chords only
 
+    /// A part's words that only count bars or beats ("1 bar", "(2 bars)"),
+    /// as a chart writes beside a part's chords.
+    static func isBarCount(_ text: String) -> Bool {
+        let lines = text.components(separatedBy: "\n").map(normalized).filter { !$0.isEmpty }
+        return !lines.isEmpty && lines.allSatisfy {
+            $0.range(of: #"^(\d+|one|two|three|four|half)( \d+)? (bar|bars|beat|beats)$"#, options: .regularExpression) != nil
+        }
+    }
+
     /// Each song slide with no words in a part the chart writes as chords
     /// alone (Intro, Instrumental, Turnaround) shows the chart's chord rows
     /// for that part: the first such slide the chart's first, and so on.
@@ -457,7 +473,7 @@ public enum ShepherdChordMatch {
             return slide.sectionId.flatMap { names[$0] } ?? ""
         }
         func wordless(_ slide: Slide) -> Bool {
-            slide.objects.filter { $0.objectKind == .text }.allSatisfy { normalized($0.text).isEmpty }
+            slide.objects.filter { $0.objectKind == .text }.allSatisfy { normalized($0.text).isEmpty || isBarCount($0.text) }
         }
         var rows: [String: [SlideObject]] = [:]
         for slide in chart.slides where wordless(slide) {
@@ -513,13 +529,16 @@ public enum ShepherdChordMatch {
                 (o?.chords ?? []).sorted { ($0.line, $0.column) < ($1.line, $1.column) }
                     .map { "\($0.line):\($0.column):\($0.symbol)" }
             }
+            // A bar count ("[4]  (1 bar)") shows its chords, not its words.
+            let wantText = isBarCount(want.text) ? "" : want.text
             let current = ChordEdits.lyricObject(of: result.slides[s])
-            guard symbols(current) != symbols(want) || (current?.text ?? "") != want.text else { continue }
+            guard symbols(current) != symbols(want) || (current?.text ?? "") != wantText else { continue }
             if let current, let o = result.slides[s].objects.firstIndex(where: { $0.id == current.id }) {
-                result.slides[s].objects[o].text = want.text
+                result.slides[s].objects[o].text = wantText
                 result.slides[s].objects[o].chords = want.chords
             } else {
                 var object = want
+                object.text = wantText
                 object.id = UUID().uuidString
                 result.slides[s].objects.insert(object, at: 0)
             }

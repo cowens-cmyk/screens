@@ -11,6 +11,16 @@ import XCTest
 /// and SHEPHERD_API_KEY_FILE; writes report.txt there.
 final class WeeklyStageCheckRun: XCTestCase {
 
+    /// With WEEKLY_CHECK_FIX_DIR: for each song to fix, the song as Match
+    /// Chords to Shepherd would write it, and the key the plan wants.
+    struct Fix: Encodable {
+        var id: String
+        var name: String
+        var displayKey: String?
+        var before: Presentation?
+        var after: Presentation?
+    }
+
     @LibraryActor
     func testWeeklyCheck() async throws {
         let env = ProcessInfo.processInfo.environment
@@ -60,12 +70,14 @@ final class WeeklyStageCheckRun: XCTestCase {
                     continue
                 }
                 var notes: [String] = []
+                var fix = Fix(id: song.id, name: song.name)
                 // The key the stage shows against the plan's.
                 if let playing = item.song?.key, !playing.isEmpty, let musicKey = song.musicKey {
                     let shown = song.displayKey ?? musicKey
                     let wanted = ChordMath.displayKey(playing: playing, musicKey: musicKey) ?? playing
                     if ChordMath.parseKey(shown)?.pitchClass != ChordMath.parseKey(wanted)?.pitchClass {
                         notes.append("stage shows key \(shown), plan says \(playing) (Screens sets it when the plan syncs; check the plan synced)")
+                        fix.displayKey = wanted
                     }
                 }
                 if checked.insert(song.id).inserted {
@@ -73,6 +85,17 @@ final class WeeklyStageCheckRun: XCTestCase {
                         let arrangement = ShepherdSongImport.trackedArrangement(of: detail, id: song.shepherdArrangementId)
                         if let chart = ShepherdSongImport.presentation(song: detail, arrangement: arrangement) {
                             let match = ShepherdChordMatch.matching(song, to: chart)
+                            if match.changed {
+                                // As Match Chords to Shepherd writes it (ShepherdChordSync.survey).
+                                var after = match.presentation
+                                after.shepherdChartHash = ShepherdSongImport.chartHash(song: detail, arrangement: arrangement)
+                                if song.shepherdImportHash != nil,
+                                   song.shepherdImportHash == ShepherdSongImport.fingerprint(song) {
+                                    after.shepherdImportHash = ShepherdSongImport.fingerprint(after)
+                                }
+                                fix.after = after
+                                fix.before = song
+                            }
                             var would: [String] = []
                             if match.changedLines > 0 { would.append("\(match.changedLines) chord lines") }
                             if match.chordOnlySlides > 0 { would.append("\(match.chordOnlySlides) chord-only slides") }
@@ -93,6 +116,10 @@ final class WeeklyStageCheckRun: XCTestCase {
                     } else {
                         notes.append("couldn't read it from Shepherd")
                     }
+                }
+                if let fixDir = env["WEEKLY_CHECK_FIX_DIR"], fix.after != nil || fix.displayKey != nil {
+                    let file = URL(fileURLWithPath: fixDir).appendingPathComponent(song.id + ".json")
+                    try JSONEncoder().encode(fix).write(to: file)
                 }
                 let real = notes.filter { !$0.hasPrefix("lines the chart") && !$0.hasPrefix("    ") }
                 problems += real.count
