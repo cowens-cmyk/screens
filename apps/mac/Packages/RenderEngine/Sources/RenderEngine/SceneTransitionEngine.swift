@@ -168,6 +168,13 @@ public final class SceneTransitionEngine: @unchecked Sendable {
                 for layer in changed where Self.waitsForMedia(layer, transitionFor(layer)) {
                     awaiting.formUnion(Self.arrivingMediaIDs(on: layer, from: showing, to: scene))
                 }
+                // A slide whose design fills the screen with a picture or
+                // video of its own (the scripture design's moving
+                // background) waits for it too: drawn before its first
+                // frame, it covers nothing, and whatever is under it shows.
+                if changed.contains(.slide) {
+                    awaiting.formUnion(Self.arrivingCovers(on: .slide, from: showing, to: scene).compactMap(\.content.mediaID))
+                }
                 let kept = Set(scene.layers.flatMap { $0.items.compactMap(\.content.mediaID) })
                 for active in s.active.values where !active.awaiting.isEmpty && active.startedAt > now {
                     let still = active.awaiting.intersection(kept)
@@ -198,6 +205,20 @@ public final class SceneTransitionEngine: @unchecked Sendable {
                     s.active[layer] = active
                 } else {
                     s.active[layer] = nil
+                }
+            }
+            // A full-screen picture arriving on the slide layer, or leaving
+            // it, hands over with the media layers under it on the slide's
+            // clock: what leaves beneath (an announcement picture) stays at
+            // full until the slide has come up over it, and what arrives
+            // beneath a leaving one (the next song's background) is at full
+            // as it goes (see `holds`). On their own clocks the media's fade
+            // (0.7 s) outlasted the slide's (0.2 s), and what stays under
+            // both, the last song's background up until replaced, showed
+            // through between the announcements and a scripture (Dec 6).
+            if changed.contains(.slide), Self.handsOverCover(from: showing, to: scene) {
+                for layer in changed where Self.mediaLayers.contains(layer) {
+                    s.active[layer] = s.active[.slide]
                 }
             }
             s.target = scene
@@ -264,10 +285,31 @@ public final class SceneTransitionEngine: @unchecked Sendable {
         guard !landed.isEmpty else { return }
         state.withLock { s in
             for (kind, active) in s.active where landed.contains(active.group) && !active.awaiting.isEmpty {
+                // A cut that only waited for its picture is done.
+                if active.transition.kind == .cut {
+                    s.active[kind] = nil
+                    continue
+                }
                 s.active[kind]?.awaiting = []
                 s.active[kind]?.startedAt = min(active.startedAt, date)
             }
         }
+    }
+
+    /// Items covering the whole screen on a layer of `new` that `old`
+    /// doesn't have there.
+    static func arrivingCovers(on kind: LayerKind, from old: RenderScene, to new: RenderScene) -> [RenderItem] {
+        let oldKeys = Set((old.layers.first { $0.kind == kind }?.items ?? []).map(membershipKey))
+        return (new.layers.first { $0.kind == kind }?.items ?? []).filter {
+            !oldKeys.contains(membershipKey($0)) && coversCanvas($0, canvas: new.canvasSize)
+        }
+    }
+
+    /// Whether a change brings a full-screen picture or fill onto the
+    /// slide layer, or takes one off it.
+    static func handsOverCover(from old: RenderScene, to new: RenderScene) -> Bool {
+        !arrivingCovers(on: .slide, from: old, to: new).isEmpty
+            || !arrivingCovers(on: .slide, from: new, to: old).isEmpty
     }
 
     /// Media ids on a layer of `new` that `old` doesn't have there.
@@ -324,7 +366,10 @@ public final class SceneTransitionEngine: @unchecked Sendable {
         for (other, peer) in s.active
         where peer.group == active.group && other != kind && peer.transition == active.transition
             && peer.startedAt == active.startedAt {
-            guard mediaLayers.contains(other), let theirs = order[other], theirs > mine else { continue }
+            // The slide layer too: a design's full-screen picture covers
+            // the media under it as one on a media layer above would.
+            guard mediaLayers.contains(other) || other == .slide, let theirs = order[other], theirs > mine
+            else { continue }
             let canvas = s.target.canvasSize
             let leaving = peer.previous.layers.first { $0.kind == other }?.items ?? []
             let arriving = s.target.layers.first { $0.kind == other }?.items ?? []

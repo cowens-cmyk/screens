@@ -117,7 +117,8 @@ final class WeeklyStageCheckRun: XCTestCase {
                         notes.append("couldn't read it from Shepherd")
                     }
                 }
-                if let fixDir = env["WEEKLY_CHECK_FIX_DIR"], fix.after != nil || fix.displayKey != nil {
+                // Set but empty (the weekly script passes it through) means not asked.
+                if let fixDir = env["WEEKLY_CHECK_FIX_DIR"], !fixDir.isEmpty, fix.after != nil || fix.displayKey != nil {
                     let file = URL(fileURLWithPath: fixDir).appendingPathComponent(song.id + ".json")
                     try JSONEncoder().encode(fix).write(to: file)
                 }
