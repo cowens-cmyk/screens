@@ -132,6 +132,39 @@ struct StageStreamTagsTests {
         #expect(StageStreamTags.tags(for: plan.items[2], in: plan, library: lib)?.stage == "Before service")
     }
 
+    @Test func thePreServiceSlideshowIsFullScreenOnEverySlideEvenNewOnes() {
+        // Promos set to Full screen one by one, then two added later with
+        // nothing set, and one someone set to Camera only.
+        let slides = [
+            slide("old", stream: StreamDesign(category: "", mode: .audience)),
+            slide("new1"), slide("new2"),
+            slide("clear", stream: StreamDesign(category: "", mode: .clear)),
+        ]
+        let pre = deck("pre", slides: slides)
+        let lib = library([pre], themes: [plainTheme])
+
+        var pi = item("pre", ref: "pre")
+        pi.isPreService = true
+        let plan = Service(id: "p", name: "", serviceDate: "", items: [pi, item("z", ref: "other")])
+        #expect(StageStreamTags.tags(for: plan.items[0], in: plan, library: lib)?.stream == "Full screen")
+        for one in slides {
+            #expect(StageStreamTags.tags(for: one, of: plan.items[0], in: plan, library: lib)?.stream == "Full screen")
+        }
+
+        // Service Day's slideshow counts without the item flag.
+        var settings = SlideBuildingSettings(id: "s")
+        settings.serviceDay = ServiceDaySettings(services: [], preServicePresentationId: "pre")
+        let plain = Service(id: "p", name: "", serviceDate: "", items: [item("pre", ref: "pre"), item("z", ref: "other")])
+        #expect(StageStreamTags.tags(for: plain.items[0], in: plain, library: library([pre], themes: [plainTheme], settings: settings))?.stream == "Full screen")
+        #expect(StageStreamTags.tags(for: plain.items[0], in: plain, library: lib)?.stream == "Varies by slide")
+
+        // So does a looping deck called Pre-Service.
+        var named = Presentation(id: "x", name: "Pre-Service", presentationKind: .deck, themeId: "plain", slides: slides)
+        named.autoAdvance = AutoAdvance(delaySeconds: 20, loopToStart: true)
+        let namedPlan = Service(id: "p", name: "", serviceDate: "", items: [item("x", ref: "x"), item("z", ref: "other")])
+        #expect(StageStreamTags.tags(for: namedPlan.items[0], in: namedPlan, library: library([named], themes: [plainTheme]))?.stream == "Full screen")
+    }
+
     @Test func theWalkoutIsBeforeServiceOnEverySlideAndWhereverItSits() {
         let loop = deck("loop", slides: [slide("a"), slide("b")])
         var walkout = item("w", ref: "loop")

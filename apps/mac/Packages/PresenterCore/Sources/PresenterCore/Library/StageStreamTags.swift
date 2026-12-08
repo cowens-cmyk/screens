@@ -41,6 +41,9 @@ import Foundation
 /// 1a. `item.isWalkout`: "Full screen" (the Walkout takes the whole stream).
 /// 1b. `presentation.streamFullScreen`: "Full screen" (every slide, whatever
 ///    each one says).
+/// 1c. The pre-service slideshow (`item.isPreService`, Service Day's
+///    `preServicePresentationId`, or a looping deck named pre-service or
+///    walk-in): "Full screen", every slide, whatever each one says.
 /// 2. A video that plays once (stage rule 5): "Full screen".
 /// 3. A media item that is a picture, or a looping video: "No change".
 /// 4. A `setStreamMode` action (same places as stage rule 4) by
@@ -180,6 +183,7 @@ public enum StageStreamTags {
     ) -> String {
         if item.isWalkout == true { return fullScreen }
         if presentation.streamFullScreen == true { return fullScreen }
+        if isPreServiceSlideshow(item: item, presentation: presentation, library: library) { return fullScreen }
         if videoOnly(slide: slide, presentation: presentation, library: library) { return fullScreen }
         if let mode = actions(item: item, slide: slide, presentation: presentation, library: library)
             .first(where: { $0.kind == .setStreamMode && $0.streamMode != "auto" })?.streamMode {
@@ -240,6 +244,15 @@ public enum StageStreamTags {
     }
 
     // MARK: Shared
+
+    /// The walk-in slideshow: the plan's pre-service item, Service Day's
+    /// slideshow, or a looping deck named pre-service or walk-in.
+    public static func isPreServiceSlideshow(item: ServiceItem?, presentation: Presentation, library: Library) -> Bool {
+        item?.isPreService == true || ServicePosition.isPreServiceSlideshow(
+            id: presentation.id, name: presentation.name,
+            loops: presentation.autoAdvance?.loopToStart == true,
+            preServicePresentationId: library.settings?.serviceDay?.preServicePresentationId)
+    }
 
     /// The item's own actions, its type's, then the slide's (an item's
     /// first slide's).
