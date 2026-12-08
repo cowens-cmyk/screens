@@ -15,6 +15,23 @@ public enum LyricCleanup {
     /// used as punctuation are handled on their own.
     static let punctuation = CharacterSet(charactersIn: ".,;:!?¿¡\"“”„«»()[]{}…")
 
+    /// Characters a chart can carry that take no space: zero-width spaces
+    /// and joiners, word joiners, soft hyphens and byte-order marks. Pasted
+    /// lyrics often have them ("this\u{200B} is"), and they show as a gap or
+    /// split a word when the slide is laid out.
+    static let invisible: Set<UInt32> = [0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF, 0x00AD]
+
+    /// The line without its invisible characters, and with no-break spaces
+    /// as plain spaces.
+    static func visible(_ line: String) -> String {
+        guard line.unicodeScalars.contains(where: { invisible.contains($0.value) || $0.value == 0xA0 }) else { return line }
+        var out = String.UnicodeScalarView()
+        for scalar in line.unicodeScalars where !invisible.contains(scalar.value) {
+            out.append(scalar.value == 0xA0 ? " " : scalar)
+        }
+        return String(out)
+    }
+
     /// One ChordPro line, cleaned; nil when nothing singable is left.
     ///
     /// - Parameters:
@@ -24,7 +41,7 @@ public enum LyricCleanup {
     ///     line itself (a line with a chord is a chart line). In plain lyrics
     ///     " - " is a dash.
     public static func cleanLine(_ line: String, removePunctuation: Bool = true, chart: Bool? = nil) -> String? {
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        let trimmed = visible(line).trimmingCharacters(in: .whitespaces)
         if trimmed.isEmpty { return "" }
         // Directives and section labels pass through untouched.
         if trimmed.hasPrefix("{") || Reflow.labelName(of: trimmed) != nil { return trimmed }
@@ -70,6 +87,14 @@ public enum LyricCleanup {
         text = text.replacingOccurrences(
             of: #"(?i)\(?\s*\b(?:x\s?\d+|\d+\s?x)\b\s*\)?"#, with: " ", options: .regularExpression)
 
+        // A number written with a hyphen ("ninety-[1]nine") is one word with
+        // its hyphen, not a word split for the chord: held as a no-break
+        // hyphen until the splits are joined.
+        let chordRun = #"[\#(markerClass)]*"#
+        text = text.replacingOccurrences(
+            of: #"(?i)\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(\#(chordRun))-(\#(chordRun))(one|two|three|four|five|six|seven|eight|nine)\b"#,
+            with: "$1$2\u{2011}$3$4", options: .regularExpression)
+
         // Word splits first, so they aren't taken for dashes: "ever- more"
         // and "ever -more" anywhere; "vic - tory" only in a chart.
         let letter = #"[\p{L}\#(markerClass)]"#
@@ -80,6 +105,13 @@ public enum LyricCleanup {
             // Only with a chord beside the dash: the rules below join the rest,
             // and leave "Spirit-filled" whole.
             let some = #"[\#(markerClass)]+"#, any = #"[\#(markerClass)]*"#
+            // A syllable held over chords ("Glo [1]- [2m]- [5]ria"): the
+            // dashes between its chords go first, so it reads as one split.
+            let held = #"([\#(markerClass)])[ ]*[-–—][ ]*([\#(markerClass)])[ ]*([-–—])"#
+            while let range = text.range(of: held, options: .regularExpression) {
+                text = text.replacingCharacters(
+                    in: range, with: text[range].replacingOccurrences(of: held, with: "$1$2$3", options: .regularExpression))
+            }
             for (before, after) in [(some, any), (any, some)] {
                 text = text.replacingOccurrences(
                     of: #"(?<=\p{L})[ ]*(\#(before))[ ]*[-–—][ ]*(\#(after))[ ]*(?=\p{L})"#,
@@ -103,6 +135,7 @@ public enum LyricCleanup {
             text = text.replacingOccurrences(
                 of: #"(?<!\#(wordPart))-|-(?!\#(wordPart))"#, with: " ", options: .regularExpression)
         }
+        text = text.replacingOccurrences(of: "\u{2011}", with: "-")
         text = text.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespaces)
         // A chord between spaces ("You [1] Jesus", "[Db] Oh God", "Jesus [1]")

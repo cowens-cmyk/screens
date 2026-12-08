@@ -77,6 +77,15 @@ final class StageRenderRun: XCTestCase {
                     index += "\(p.name): matched — \(match.changedLines) lines, \(match.chordOnlySlides) chord-only, \(match.spacedLines) spaced, joined \(match.joinedWords)\n"
                     p = match.presentation
                 }
+            } else if let source = p.chordProSource,
+                      let rebuild = ProcessInfo.processInfo.environment["STAGE_REBUILD"],
+                      rebuild.split(separator: ",").contains(where: { p.name.localizedCaseInsensitiveContains($0) }),
+                      let chart = ShepherdSongImport.presentation(
+                          song: ShepherdClient.SongDetail(id: p.shepherdSongId ?? p.id, title: p.name, chordChart: source),
+                          arrangement: nil, options: .init(themeId: p.themeId)) {
+                // Without a key: built again from the chart the song keeps.
+                p = ShepherdSongImport.replacing(p, with: chart)
+                index += "\(p.name): rebuilt from its own chart\n"
             }
             let names = Dictionary((p.sections ?? []).map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
             let slides = Self.slides(p)
