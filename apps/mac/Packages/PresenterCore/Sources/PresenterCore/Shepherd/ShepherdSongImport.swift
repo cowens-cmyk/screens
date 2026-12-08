@@ -86,10 +86,36 @@ public enum ShepherdSongImport {
             if chart.hasChordOnlySections { parts.append("chord-only-sections") }
             // Band directions on lines of their own are no longer lyrics.
             if chart.hasPerformanceNotes { parts.append("performance-notes-dropped") }
+            // Directions after chords on the same line ("[4] (let ring)") too.
+            if chart.hasChordedNotes { parts.append("chorded-notes-dropped") }
+            // Lines the chart breaks mid-phrase are now one line on a slide,
+            // and slides break where the words pause.
+            let stanzas = chart.sections.flatMap { chart.cleanedStanzas($0) }
+            let capitalizes = LyricPhrasing.capitalizes(Array(stanzas.joined()))
+            let paired = { (stanza: [String]) in stride(from: 0, to: stanza.count, by: 2).map { Array(stanza[$0..<min($0 + 2, stanza.count)]) } }
+            if stanzas.contains(where: { LyricPhrasing.slides($0, perSlide: 2, capitalizes: capitalizes) != paired($0) }) {
+                parts.append("phrases-joined")
+            }
             // A word split with a chord beside the dash ("moun [C]- tain") is
             // now joined, not shown "moun tain".
             if text.range(of: #"\p{L}[ ]+\[[^\]]*\][ ]*[-–—]|[-–—][ ]*\[[^\]]*\][ ]+\p{L}"#, options: .regularExpression) != nil {
                 parts.append("syllables-joined")
+            }
+            // Zero-width spaces and no-break spaces pasted into a chart no
+            // longer reach the slides.
+            if text.unicodeScalars.contains(where: { LyricCleanup.invisible.contains($0.value) || $0.value == 0xA0 }) {
+                parts.append("invisible-dropped")
+            }
+            // "ninety-[1]nine" keeps its hyphen; "Glo [1]- [2m]- [5]ria"
+            // reads "Gloria".
+            let tens = "(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)"
+            let units = "(?:one|two|three|four|five|six|seven|eight|nine)"
+            if text.range(of: #"(?i)\b\#(tens)(?:(?:\[[^\]]*\])+-(?:\[[^\]]*\])*|-(?:\[[^\]]*\])+)\#(units)\b"#,
+                          options: .regularExpression) != nil {
+                parts.append("number-hyphens-kept")
+            }
+            if text.range(of: #"\][ ]*[-–—][ ]*\[[^\]]*\][ ]*[-–—]"#, options: .regularExpression) != nil {
+                parts.append("held-syllables-joined")
             }
         }
         return sha256(parts.joined(separator: "\u{1F}"))
@@ -126,14 +152,15 @@ public enum ShepherdSongImport {
                                 options: options)
         }
 
+        // Chart lines broken mid-phrase go back together first, so each
+        // slide holds whole phrases (LyricPhrasing).
+        let capitalizes = LyricPhrasing.capitalizes(
+            chart.sections.flatMap { chart.cleanedStanzas($0, removePunctuation: options.removePunctuation).joined() })
         var parsed = Reflow.ParseResult(
             sections: chart.sections.map { section in
                 let slides = chart.cleanedStanzas(section, removePunctuation: options.removePunctuation)
-                    .flatMap { stanza in
-                        stride(from: 0, to: stanza.count, by: max(1, options.linesPerSlide)).map {
-                            stanza[$0..<min($0 + max(1, options.linesPerSlide), stanza.count)].joined(separator: "\n")
-                        }
-                    }
+                    .flatMap { LyricPhrasing.slides($0, perSlide: options.linesPerSlide, capitalizes: capitalizes) }
+                    .map { $0.joined(separator: "\n") }
                 return Reflow.ParsedSection(name: section.name, slides: slides)
             },
             order: chart.order)

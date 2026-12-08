@@ -73,6 +73,9 @@ public struct ShepherdChart: Equatable, Sendable {
     /// the slides; the chart hash carries this, so songs once built with
     /// them as lyrics are built again.
     public internal(set) var hasPerformanceNotes = false
+    /// Some line is chords then a band direction in parentheses ("[4]
+    /// (let ring)"): Screens once showed the direction as words.
+    public internal(set) var hasChordedNotes = false
 
     public init() {}
 
@@ -147,7 +150,7 @@ public struct ShepherdChart: Equatable, Sendable {
         }
 
         for raw in lines {
-            let line = raw.trimmingCharacters(in: .whitespaces)
+            var line = raw.trimmingCharacters(in: .whitespaces)
             if let directive = directive(line) {
                 if let heading = directiveHeading(line) {
                     open(heading)
@@ -175,6 +178,12 @@ public struct ShepherdChart: Equatable, Sendable {
             if Self.isPerformanceNote(line, after: lastSung) {
                 chart.hasPerformanceNotes = true
                 continue
+            }
+            // Chords, then a band direction ("[4]  (let ring)"): the chords
+            // stay, as a line with no words; the direction isn't sung.
+            if let chords = Self.chordsBeforeNote(line, after: lastSung) {
+                chart.hasChordedNotes = true
+                line = chords
             }
             // Title and artist lines above the first heading aren't lyrics.
             if current == nil, hasHeadings, chart.sections.isEmpty, ChordMath.extractLine(line).chords.isEmpty {
@@ -492,6 +501,16 @@ public struct ShepherdChart: Equatable, Sendable {
             if said.allSatisfy(sung.contains) { return false }
         }
         return true
+    }
+
+    /// The chords of a line that is chords and a band direction in
+    /// parentheses ("[4]  (let ring)" → "[4]"); nil for any other line.
+    static func chordsBeforeNote(_ line: String, after previous: String?) -> String? {
+        let parts = ChordMath.extractLine(line)
+        guard !parts.chords.isEmpty else { return nil }
+        let words = parts.text.trimmingCharacters(in: .whitespaces)
+        guard isPerformanceNote(words, after: previous) else { return nil }
+        return parts.chords.map { "[\($0.symbol)]" }.joined(separator: " ")
     }
 
     private static func repeatNumber(_ text: String) -> Int? {

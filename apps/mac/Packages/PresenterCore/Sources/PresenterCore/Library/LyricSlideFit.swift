@@ -172,36 +172,39 @@ public enum LyricSlideFit {
         }
     }
 
-    /// `line` cut at the space nearest its middle, and each half again
+    /// `line` cut at the best place near its middle (LyricPhrasing.cut:
+    /// between phrases, never after "the" or "my"), and each half again
     /// while it is still too long. Nil when a half can't be measured; a
     /// line with no space to cut at stays whole.
     static func halve(_ piece: Piece, maxLines: Int, count: (String) -> Int?) -> [Piece]? {
         guard let total = count(piece.text) else { return nil }
         let characters = Array(piece.text)
-        guard total > maxLines, let cut = middleSpace(in: characters) else { return [piece] }
-        var leftEnd = cut
-        while leftEnd > 0, characters[leftEnd - 1] == " " { leftEnd -= 1 }
-        var rightStart = cut
-        while rightStart < characters.count, characters[rightStart] == " " { rightStart += 1 }
-        guard leftEnd > 0, rightStart < characters.count else { return [piece] }
-        let left = Piece(line: piece.line, start: piece.start, text: String(characters[..<leftEnd]), whole: false)
-        let right = Piece(
-            line: piece.line, start: piece.start + rightStart, text: String(characters[rightStart...]), whole: false)
-        guard let leftPieces = halve(left, maxLines: maxLines, count: count),
-              let rightPieces = halve(right, maxLines: maxLines, count: count) else { return nil }
-        return leftPieces + rightPieces
-    }
-
-    /// The index of the space closest to the middle of the words, ignoring
-    /// spaces at either end.
-    static func middleSpace(in characters: [Character]) -> Int? {
-        let middle = characters.count / 2
-        let spaces = characters.indices.filter { index in
-            characters[index] == " "
-                && characters[..<index].contains { $0 != " " }
-                && characters[(index + 1)...].contains { $0 != " " }
+        guard total > maxLines else { return [piece] }
+        func halves(_ cut: Int) -> (Piece, Piece)? {
+            var leftEnd = cut
+            while leftEnd > 0, characters[leftEnd - 1] == " " { leftEnd -= 1 }
+            var rightStart = cut
+            while rightStart < characters.count, characters[rightStart] == " " { rightStart += 1 }
+            guard leftEnd > 0, rightStart < characters.count else { return nil }
+            return (Piece(line: piece.line, start: piece.start, text: String(characters[..<leftEnd]), whole: false),
+                    Piece(line: piece.line, start: piece.start + rightStart,
+                          text: String(characters[rightStart...]), whole: false))
         }
-        return spaces.min { abs($0 - middle) < abs($1 - middle) }
+        // The cut that needs the fewest slides (both halves on one when
+        // they fit together); of those, the one that reads best (the
+        // ranking puts it first).
+        var best: (left: Piece, right: Piece, slides: Int)?
+        let most = max(1, maxLines)
+        for cut in LyricPhrasing.rankedCuts(in: characters) {
+            guard let (left, right) = halves(cut) else { continue }
+            guard let a = count(left.text), let b = count(right.text) else { return nil }
+            let slides = a + b <= most ? 1 : (a + most - 1) / most + (b + most - 1) / most
+            if best == nil || slides < best!.slides { best = (left, right, slides) }
+        }
+        guard let best else { return [piece] }
+        guard let leftPieces = halve(best.left, maxLines: maxLines, count: count),
+              let rightPieces = halve(best.right, maxLines: maxLines, count: count) else { return nil }
+        return leftPieces + rightPieces
     }
 
     /// A copy of `slide` for a later piece: new ids for it and its objects
