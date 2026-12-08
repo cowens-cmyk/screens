@@ -1418,13 +1418,19 @@ final class ServiceControls {
         case .announcements:
             return PresentationTypes.category(of: presentation) == PresentationTypes.announcements
         case .preService:
-            let plan = appModel.currentServiceID.flatMap { appModel.resident.services.value($0) }
-            let item = contextID.flatMap { id in plan?.items.first { $0.id == id } }
-            return item?.isPreService == true || ServiceLighting.isPreService(
-                presentation, preServiceID: appModel.slideBuilding.serviceDay?.preServicePresentationId)
+            return isPreServiceSlideshow(presentation, contextID: contextID)
         case .worship, .message, .mirror:
             return false
         }
+    }
+
+    /// The walk-in slideshow: the plan's pre-service item, Service Day's
+    /// slideshow, or a looping deck named pre-service or walk-in.
+    private func isPreServiceSlideshow(_ presentation: Presentation, contextID: String?) -> Bool {
+        let plan = appModel.currentServiceID.flatMap { appModel.resident.services.value($0) }
+        let item = contextID.flatMap { id in plan?.items.first { $0.id == id } }
+        return item?.isPreService == true || ServiceLighting.isPreService(
+            presentation, preServiceID: appModel.slideBuilding.serviceDay?.preServicePresentationId)
     }
 
     /// Whether a presentation going up is the plan's message: filed as a
@@ -1447,7 +1453,11 @@ final class ServiceControls {
         let setup = ShowSetup.shared
         setup.stageLayoutOverride = presentation.stageLayoutId
         setup.streamThemeOverride = presentation.streamThemeId
+        // The walk-in slideshow is always full screen on the livestream,
+        // every slide, also one added since that never had its Livestream
+        // set: a bare camera between promos reads as a broken stream.
         setup.streamFullScreenDeck = presentation.streamFullScreen == true
+            || isPreServiceSlideshow(presentation, contextID: contextID)
         let isMessage = isMessage(presentation, contextID: contextID)
         let isAnnouncements = PresentationTypes.category(of: presentation) == PresentationTypes.announcements
         if isAnnouncements { startAnnouncementsTimer() }

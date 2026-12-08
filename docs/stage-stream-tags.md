@@ -74,6 +74,11 @@ Strings are exact. Help text: `Stage display: <stage>. Livestream: <stream>.`
 
 0. `item.isWalkout == true`, or `presentation.streamFullScreen == true` →
    **Full screen** (they take the whole stream, whatever each slide says)
+0a. The pre-service slideshow → **Full screen**, whatever each slide says:
+   `item.isPreService == true`, `presentation.id ==
+   slideBuildingSettings.serviceDay.preServicePresentationId`, or
+   `presentation.autoAdvance.loopToStart == true` with a name that, without
+   spaces, hyphens and case, contains `preservice` or `walkin`
 1. Video only → **Full screen**
 2. First action with `kind == "setStreamMode"` and `streamMode != "auto"`:
    `fullScreen` → **Full screen**, `off` → **Camera only**
