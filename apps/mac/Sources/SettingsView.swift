@@ -239,7 +239,7 @@ struct AppSettingsView: View {
                     }
                 }
                 Toggle("Background follows the audience screen", isOn: $backdropFollows)
-                    .help("The window's background glows take their colors from what's on the main LED screen.")
+                    .help("The window's background is a soft, blurred wash of what's on the main LED screen.")
                 Toggle("Keep Screens on the left display", isOn: $mainOnLeft)
                     .help("At launch and when displays change, the main window moves to the leftmost display.")
                     .onChange(of: mainOnLeft) { if mainOnLeft { MainWindowPlacement.place() } }
