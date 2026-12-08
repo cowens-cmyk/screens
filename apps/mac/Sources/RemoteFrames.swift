@@ -79,7 +79,22 @@ final class RemoteFrames {
         }
     }
 
+    /// The scene drawn small for the window's backdrop (AmbientPalette),
+    /// once the show is still, like the remote's pictures. Not kept: the
+    /// backdrop remembers what it last drew. See-through where nothing is
+    /// drawn, so a video with no still can be filled in from its poster.
+    func picture(scene: RenderScene, at hostTime: CFTimeInterval, render: RenderContext) async -> CGImage? {
+        await waitForStill(since: .now, transitions: render.transitions)
+        return await Self.drawImage(scene, width: width, at: hostTime, render: render, transparent: true)
+    }
+
     private static func draw(_ scene: RenderScene, width: Int, at hostTime: CFTimeInterval, render: RenderContext) async -> Data? {
+        await drawImage(scene, width: width, at: hostTime, render: render, transparent: false).flatMap(encode)
+    }
+
+    private static func drawImage(
+        _ scene: RenderScene, width: Int, at hostTime: CFTimeInterval, render: RenderContext, transparent: Bool
+    ) async -> CGImage? {
         let media = render.media
         let drawn = scene.remappingMediaIDs { id in
             if media.hasStill(id: ThumbnailStore.thumbMediaPrefix + id) { return ThumbnailStore.thumbMediaPrefix + id }
@@ -89,8 +104,9 @@ final class RemoteFrames {
         let height = max(1, Int((CGFloat(width) * scene.canvasSize.height / max(1, scene.canvasSize.width)).rounded()))
         return await withCheckedContinuation { continuation in
             Self.queue.async {
-                let frame = try? compositor.renderFrame(scene: drawn, width: width, height: height, at: hostTime)
-                continuation.resume(returning: frame?.cgImage.flatMap(Self.encode))
+                let frame = try? compositor.renderFrame(
+                    scene: drawn, width: width, height: height, at: hostTime, transparentBackground: transparent)
+                continuation.resume(returning: frame?.cgImage)
             }
         }
     }

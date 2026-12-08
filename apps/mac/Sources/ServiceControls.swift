@@ -2449,7 +2449,8 @@ final class ServiceControls {
 
     private func apply() {
         defer {
-            AmbientPalette.shared.follow(livePictureID, model: appModel)
+            AmbientPalette.shared.follow(
+                scene: render.liveScene, pictureID: livePictureID, model: appModel, render: render)
             queueBrowserSync()
         }
 

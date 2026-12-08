@@ -831,27 +831,44 @@ struct SermonTimerMenu: View {
 /// falling back to black at the edges. Gradients, not an image, so it fits
 /// any window, and drawn once: nothing in it moves. Kept below the slides'
 /// brightness, so they, their text and the live outline still lead.
+///
+/// While something's on the main LED screen, a mesh gradient of its colors
+/// (AmbientPalette) takes over from the glows: the screen as a soft blur,
+/// each color where it sits on the screen. It's redrawn only when the
+/// screen's colors change, crossfading over a second and a half.
 struct ShellBackdrop: View {
     private static let base = Color(red: 0.020, green: 0.022, blue: 0.030)
     private static let steel = Color(red: 0x3E / 255, green: 0x8F / 255, blue: 0xB0 / 255)
     private static let plum = Color(red: 0x7A / 255, green: 0x2A / 255, blue: 0x5C / 255)
-    /// The two glows follow the main LED screen's colors (AmbientPalette),
-    /// crossfading as they change; the steel and plum when nothing's up.
+    /// How strongly the screen's colors show: a wash, not a picture.
+    private static let fieldStrength = 0.7
+    /// The field's colors sit on an even grid, corner to corner.
+    private static let points: [SIMD2<Float>] = (0 ..< AmbientColors.fieldRows).flatMap { row in
+        (0 ..< AmbientColors.fieldColumns).map { column in
+            SIMD2(Float(column) / Float(AmbientColors.fieldColumns - 1), Float(row) / Float(AmbientColors.fieldRows - 1))
+        }
+    }
     private let palette = AmbientPalette.shared
 
     var body: some View {
-        let topRight = palette.topRight ?? Self.steel
-        let lowerLeft = palette.lowerLeft ?? Self.plum
+        let field = palette.showsField
         ZStack {
             Self.base
-            EllipticalGradient(
-                colors: [topRight.opacity(0.55), topRight.opacity(0.22), .clear],
-                center: UnitPoint(x: 0.6, y: 0.0),
-                startRadiusFraction: 0, endRadiusFraction: 0.72)
-            EllipticalGradient(
-                colors: [lowerLeft.opacity(0.50), lowerLeft.opacity(0.18), .clear],
-                center: UnitPoint(x: 0.24, y: 0.66),
-                startRadiusFraction: 0, endRadiusFraction: 0.62)
+            Group {
+                EllipticalGradient(
+                    colors: [Self.steel.opacity(0.55), Self.steel.opacity(0.22), .clear],
+                    center: UnitPoint(x: 0.6, y: 0.0),
+                    startRadiusFraction: 0, endRadiusFraction: 0.72)
+                EllipticalGradient(
+                    colors: [Self.plum.opacity(0.50), Self.plum.opacity(0.18), .clear],
+                    center: UnitPoint(x: 0.24, y: 0.66),
+                    startRadiusFraction: 0, endRadiusFraction: 0.62)
+            }
+            .opacity(field ? 0 : 1)
+            MeshGradient(
+                width: AmbientColors.fieldColumns, height: AmbientColors.fieldRows,
+                points: Self.points, colors: palette.colors)
+                .opacity(field ? Self.fieldStrength : 0)
             // The edges and corners back to black.
             EllipticalGradient(
                 colors: [.clear, .black.opacity(0.5)],
