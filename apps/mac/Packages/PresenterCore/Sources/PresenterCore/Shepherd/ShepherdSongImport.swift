@@ -93,8 +93,12 @@ public enum ShepherdSongImport {
             let stanzas = chart.sections.flatMap { chart.cleanedStanzas($0) }
             let capitalizes = LyricPhrasing.capitalizes(Array(stanzas.joined()))
             let paired = { (stanza: [String]) in stride(from: 0, to: stanza.count, by: 2).map { Array(stanza[$0..<min($0 + 2, stanza.count)]) } }
-            if stanzas.contains(where: { LyricPhrasing.slides($0, perSlide: 2, capitalizes: capitalizes) != paired($0) }) {
-                parts.append("phrases-joined")
+            // The token is the phrasing itself, so a phrasing rule that
+            // changes a song's slides rebuilds that song and no other.
+            let phrased = stanzas.map { LyricPhrasing.slides($0, perSlide: 2, capitalizes: capitalizes) }
+            if zip(phrased, stanzas).contains(where: { $0 != paired($1) }) {
+                parts.append("phrases-" + sha256(phrased.map { $0.map { $0.joined(separator: "\n") }.joined(separator: "\u{1E}") }
+                    .joined(separator: "\u{1D}")))
             }
             // A word split with a chord beside the dash ("moun [C]- tain") is
             // now joined, not shown "moun tain".
