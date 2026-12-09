@@ -34,6 +34,12 @@ public enum LyricPhrasing {
     static var leadingWords: Set<String> { boundWords.union(prepositions) }
 
     /// Words that start a new phrase, where a long line is best cut.
+    /// Words a line starts with when it is a clause of its own.
+    static let subjects: Set<String> = [
+        "i", "you", "we", "he", "she", "they", "it", "there", "this", "i'm", "you're", "we're", "it's",
+        "there's", "let", "who", "what", "how", "why", "is", "are", "was", "were", "will", "can",
+    ]
+
     static let phraseStarts: Set<String> = [
         "and", "but", "or", "so", "when", "where", "who", "that", "as", "till", "until", "oh", "o",
         "now", "then", "for", "because", "though", "while",
@@ -87,7 +93,20 @@ public enum LyricPhrasing {
         if boundWords.contains(last) { return true }
         // "Before the Lamb / Of God and sing", "Christ is born / In Bethlehem".
         let nextWords = words(next)
-        if first == "of" || (nextWords.count <= 2 && (prepositions.contains(first) || first == "in" || first == "on")) { return true }
+        let lineWords = words(line).map { $0.lowercased() }
+        if first == "of" || (nextWords.count <= 2 && (prepositions.contains(first) || ["in", "on", "than", "through"].contains(first))) { return true }
+        // "The one who conquered / Death and grave", "The King of Love had
+        // given up / His life": a verb left without its object takes the
+        // short line that gives it one.
+        if nextWords.count <= 3, !phraseStarts.contains(first), !subjects.contains(first),
+           (last.count > 5 && last.hasSuffix("ed") && !["up", "down", "out", "away", "off"].contains(first)
+               && (objectStarts.contains(first) || !Set(lineWords).isDisjoint(with: ["who", "had", "has", "have"])))
+            || (last == "up" && objectStarts.contains(first)) { return true }
+        // "It's never been about / Performance perfection", "Does anybody
+        // want to be / Worthy forgiven": an unfinished clause takes the
+        // short line that finishes it.
+        if nextWords.count <= 3, !phraseStarts.contains(first),
+           last == "about" || (last == "be" && lineWords.dropLast().last == "to") { return true }
         // "close to / Your side", "only good at / Letting you down".
         if prepositions.contains(last) { return objectStarts.contains(first) || first.hasSuffix("ing") }
         return false
@@ -132,17 +151,30 @@ public enum LyricPhrasing {
         // our midst / I worship You", then "You are here / You're working in
         // this place / I worship You"): each round starts a slide. A round
         // is the first line again, at least three lines on, with the second or
-        // third line again after it; a short opener, or a round started by a
-        // short call ("We say"), is left to the pairing. Short lines pair up
+        // third line again after it; a short opener ("Hallelujah hallelujah")
+        // counts only when its whole round comes again, and a round started by
+        // a short call ("We say") is left to the pairing. Short lines pair up
         // afresh in each round.
         let said = texts.map { words($0).map { $0.lowercased() } }
         let restarts = stanza.indices.map { i -> Bool in
-            guard i > 2, said[0].count >= 3, said[i] == said[0], said[i - 1] != said[0], said[i - 1].count > 2 else { return false }
-            return (i + 1 < said.count && said[i + 1] == said[1]) || (i + 2 < said.count && said[i + 2] == said[2])
+            guard i > 2, said[i] == said[0], said[i - 1] != said[0], said[i - 1].count > 2 else { return false }
+            let whole = i + 2 < said.count && said[i + 1] == said[1] && said[i + 2] == said[2]
+            guard said[0].count >= 3 || whole else { return false }
+            return whole || (i + 1 < said.count && said[i + 1] == said[1]) || (i + 2 < said.count && said[i + 2] == said[2])
         }
+        // A word sung twice ("Hallelujah hallelujah", "Jesus Jesus").
+        let shouts = said.map { $0.count == 2 && $0[0] == $0[1] }
         let short = stanza.indices.map { hasWords(texts[$0]) && words(texts[$0]).count <= shortLine && !tail[$0] }
         var runStart = Array(stanza.indices)
         for i in stanza.indices.dropFirst() where short[i] && short[i - 1] && !restarts[i] { runStart[i] = runStart[i - 1] }
+        // Where line i falls in the pairing. A chart line cut short ("It's
+        // never been about / Performance perfection", "But nothing's more
+        // real / Than this") is one sung line: the pairs count it once. Other
+        // joins ("You're coming / Into focus") keep the chart's own count.
+        var place = Array(repeating: 0, count: stanza.count)
+        for i in stanza.indices.dropFirst() {
+            place[i] = place[i - 1] + (links[i - 1] && cutShort(said[i - 1], said[i]) ? 0 : 1)
+        }
         /// What a break between slides before line `i` costs.
         func breakCost(_ i: Int) -> Double {
             // Worse than a slide more: "Can be calmed and broken for", then
@@ -157,7 +189,7 @@ public enum LyricPhrasing {
                leansBack.contains(first)
                 || (next.count <= 2 && prepositions.union(["in", "on"]).contains(first))
                 || (next.count <= 4 && finishingPrepositions.contains(first)) { cost += 0.5 }
-            if short[i], short[i - 1], (i - runStart[i]) % 2 == 1 { cost += 0.4 }
+            if short[i], short[i - 1], (place[i] - place[runStart[i]]) % 2 == 1 { cost += 0.4 }
             if tail[i] { cost += 0.8 }
             return cost
         }
@@ -177,9 +209,12 @@ public enum LyricPhrasing {
                     if size > most { break } else { continue }
                 }
                 // A round keeps the chart's pairing from its first line.
-                let cost = best[start].cost + 1 + (start > 0 ? breakCost(start) + (restarts[start - 1] ? 0.3 : 0) : 0)
+                // "Hallelujah hallelujah" is a phrase of its own, not the
+                // first half of "I know it was the blood".
+                let shout = (start..<(end - 1)).contains { shouts[$0] && said[$0 + 1].count >= 4 }
+                let cost = best[start].cost + 1 + (start > 0 ? breakCost(start) + (restarts[start - 1] && !shouts[start - 1] ? 0.3 : 0) : 0)
                     + (size < most ? 0.05 : 0) + (size > most ? 0.9 : 0)
-                    + (restarts[(start + 1)..<end].contains(true) ? 1.5 : 0)
+                    + (restarts[(start + 1)..<end].contains(true) ? 1.5 : 0) + (shout ? 0.2 : 0)
                 if cost < best[end].cost - 1e-9 { best[end] = (cost, lines, size) }
             }
         }
@@ -189,7 +224,56 @@ public enum LyricPhrasing {
             out.insert(best[end].last, at: 0)
             end -= best[end].size
         }
-        return out
+        guard most >= 2 else { return out }
+        return out.map { $0.count == 1 ? halves($0[0]) ?? $0 : $0 }
+    }
+
+    /// A line left alone on its slide, shown as two lines where it falls in
+    /// two: its halves when it says the same thing twice ("Hallelujah /
+    /// hallelujah"), else before an "and", "but", "or" or "so" with three
+    /// words or more each side ("They looked up / and saw a star"). Chords
+    /// stay on their words. Nil when it doesn't fall in two.
+    static func halves(_ line: String) -> [String]? {
+        let sung = words(text(line))
+        let said = sung.map { $0.lowercased() }
+        var at: Int?
+        if said.count >= 2, said.count % 2 == 0, Array(said[..<(said.count / 2)]) == Array(said[(said.count / 2)...]) {
+            at = said.count / 2
+        } else {
+            // "Let it rise / let praise arise": the line's first word sung
+            // again starts its second half.
+            // "No more pain / and no more sorrow": a joining word goes with it.
+            let again = said.indices.filter { $0 >= 3 && said.count - $0 >= 3 && said[$0] == said[0] }.first
+                .flatMap { $0 >= 4 && ["and", "but", "or", "so"].contains(said[$0 - 1]) ? $0 - 1 : $0 }
+            at = (lowerable.contains(said[0]) || ["i", "he", "she", "his", "her", "it", "that"].contains(said[0]) ? nil : again)
+                ?? said.indices.filter { $0 >= 3 && said.count - $0 >= 3 && ["and", "but", "or", "so"].contains(said[$0]) }
+                .min { abs(2 * $0 - said.count) < abs(2 * $1 - said.count) }
+        }
+        guard let at else { return nil }
+        // Chunks between spaces; a chunk of chords alone goes with the word
+        // after it.
+        let chunks = line.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
+        var count = 0, cutChunk: Int?
+        for (index, chunk) in chunks.enumerated() {
+            let inChunk = words(text(chunk)).count
+            guard inChunk > 0 else { continue }
+            if count == at { cutChunk = index; break }
+            count += inChunk
+            if count > at { return nil }
+        }
+        guard var cut = cutChunk else { return nil }
+        while cut > 1, words(text(chunks[cut - 1])).isEmpty { cut -= 1 }
+        let first = chunks[..<cut].joined(separator: " "), second = chunks[cut...].joined(separator: " ")
+        guard hasWords(text(first)), hasWords(text(second)) else { return nil }
+        return [first, second]
+    }
+
+    /// Whether `line` then `next` (lower-case words) is one sung line the
+    /// chart cut short: a clause left open ("about", "to be") or a
+    /// comparison finished ("than this").
+    static func cutShort(_ line: [String], _ next: [String]) -> Bool {
+        guard let last = line.last, let first = next.first else { return false }
+        return first == "than" || last == "about" || (last == "be" && line.dropLast().last == "to")
     }
 
     /// Prepositions a short line starts with when it finishes the line
@@ -203,7 +287,7 @@ public enum LyricPhrasing {
     /// "His", "Thy": those are capitalised for God.
     static let lowerable: Set<String> = [
         "the", "a", "an", "and", "or", "but", "of", "to", "in", "on", "with", "for", "from", "at", "by",
-        "my", "our", "their", "this", "these", "those", "every", "all", "me", "us", "them",
+        "my", "our", "their", "this", "these", "those", "every", "all", "me", "us", "them", "than", "through", "up",
     ]
 
     /// `line` with its first sung word in lower case when it is one of

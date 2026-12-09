@@ -170,11 +170,17 @@ import Testing
         [1] Your cross my freedom [4/6] Your stripes my healing
         """)
         var mine = chart
-        let ref = try line(mine, "Your cross my freedom Your stripes my healing")
-        let slide = try #require(mine.slides.firstIndex { $0.id == ref.slideID })
-        let object = try #require(mine.slides[slide].objects.firstIndex { $0.id == ref.objectID })
-        mine.slides[slide].objects[object].text = "Your cross my freedom \nYour stripes my healing"
-        mine.slides[slide].objects[object].chords = nil
+        // The import may already show the line in its two halves; the
+        // operator's copy is split there either way, without chords.
+        let whole = ShepherdChordMatch.normalized("Your cross my freedom Your stripes my healing")
+        if let ref = ChordEdits.lines(of: mine).first(where: { ShepherdChordMatch.normalized($0.text) == whole }) {
+            let slide = try #require(mine.slides.firstIndex { $0.id == ref.slideID })
+            let object = try #require(mine.slides[slide].objects.firstIndex { $0.id == ref.objectID })
+            mine.slides[slide].objects[object].text = "Your cross my freedom \nYour stripes my healing"
+        }
+        for slide in mine.slides.indices {
+            for object in mine.slides[slide].objects.indices { mine.slides[slide].objects[object].chords = nil }
+        }
         let result = ShepherdChordMatch.matching(mine, to: chart)
         let first = try line(result.presentation, "Your cross my freedom")
         let second = try line(result.presentation, "Your stripes my healing")
