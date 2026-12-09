@@ -115,6 +115,79 @@ import Testing
         #expect(LyricPhrasing.slides(bridge, perSlide: 2).count == 1)
     }
 
+    // MARK: Slides as the operator edited them
+    //
+    // Songs the operator re-split by hand in Screens: chart lines as written
+    // and the slides they made. Each one is a rule the builder now follows.
+
+    private func sung(_ slides: [[String]]) -> [[String]] {
+        slides.map { $0.map(LyricPhrasing.text) }
+    }
+
+    @Test func theFirstNoelSecondVerseAsTheOperatorSplitIt() {
+        let verse = ["They [1]looked [3m]up and [4]saw a [1]star", "Shining [6m]in the [3m]east", "Be[4]yond them [5sus4]far",
+                     "And [1]to the [3m]earth", "It [4]gave great [1]light  [5/7]", "And [6m]so it con[3m]tinued",
+                     "Both [4]day and [5sus4]night  [5]"]
+        let slides = LyricPhrasing.slides(verse, perSlide: 2)
+        #expect(sung(slides) == [["They looked up", "and saw a star"], ["Shining in the east", "Beyond them far"],
+                                 ["And to the earth", "It gave great light"], ["And so it continued", "Both day and night"]])
+        // The chords stay on their words.
+        #expect(slides[0] == ["They [1]looked [3m]up", "and [4]saw a [1]star"])
+    }
+
+    @Test func theBloodAsTheOperatorSplitIt() {
+        let chorus = ["[1add4]  Hallelujah halle[1add4/5]lu[1add4/4]jah", "I know it was the blood", "Could have only been the [1add4]blood",
+                      "Halle[1add4/5]lujah hallelu[1add4/4]jah", "I know it was the blood", "Could have only been the blood"]
+        let pair = ["I know it was the blood", "Could have only been the blood"]
+        #expect(sung(LyricPhrasing.slides(chorus, perSlide: 2)) == [["Hallelujah", "hallelujah"], pair, ["Hallelujah", "hallelujah"], pair])
+        let verse = ["[1add4]  I cannot explain", "But nothing's more [1add4/5]real", "Than [1add4/4]this", "In the presence of God",
+                     "Oh what my heart experi[1add4]enced", "When my shame hit the wayside", "And my sin met the [1add4/5]Most [1add4/4]High",
+                     "I've been washed from the inside", "I've been washed from the inside"]
+        #expect(sung(LyricPhrasing.slides(verse, perSlide: 2)) == [
+            ["I cannot explain", "But nothing's more real than this"], ["In the presence of God", "Oh what my heart experienced"],
+            ["When my shame hit the wayside", "And my sin met the Most High"],
+            ["I've been washed from the inside", "I've been washed from the inside"]])
+        let tell = ["Let me tell you", "It's only by the blood"]
+        let bridge = ["It's never been about", "[1]Performance perfection", "Or striving for acceptance", "[5add4]Let me [4(2)]tell you",
+                      "It's only by the blood", "It's never been about", "[1]Deserving or earning", "It's a gift that's freely given",
+                      "[5add4]Let me [4(2)]tell you", "It's only by the blood"]
+        #expect(sung(LyricPhrasing.slides(bridge, perSlide: 2)) == [
+            ["It's never been about Performance perfection", "Or striving for acceptance"], tell,
+            ["It's never been about Deserving or earning", "It's a gift that's freely given"], tell])
+        let bridge2 = ["Oh does anybody want to be", "[1]Holy and righteous", "Purified and spotless", "[5add4]Let me [4(2)]tell you",
+                       "It's only by the blood", "Does anybody want to be", "[6m7]Worthy forgiven", "[1]Justified really living",
+                       "Let me [4(2)]tell you", "It's only by the blood"]
+        #expect(sung(LyricPhrasing.slides(bridge2, perSlide: 2)) == [
+            ["Oh does anybody want to be Holy and righteous", "Purified and spotless"], tell,
+            ["Does anybody want to be Worthy forgiven", "Justified really living"], tell])
+    }
+
+    @Test func aVerbKeepsTheObjectTheChartMovedToTheNextLine() {
+        let allHail = ["There was a moment", "When the lights went out", "When death had claimed its victory",
+                       "[5sus4]The King of Love had given up", "His life", "[4]The darkest day in history"]
+        #expect(sung(LyricPhrasing.slides(allHail, perSlide: 2)).flatMap { $0 }.contains("The King of Love had given up His life"))
+        let heWho = ["There is a King coming [1]  [1sus4]", "The one who conquered", "Death [1]and grave [1sus4]",
+                     "No more pain and no more [6m7]sorrow", "This hope for to[4]morrow", "Is our hope for to[1]day [1sus4]"]
+        #expect(sung(LyricPhrasing.slides(heWho, perSlide: 2)).first == ["There is a King coming", "The one who conquered Death and grave"])
+        let alwaysOnTime = ["There's never been a time", "That You didn't see me", "Through God", "So I worship You"]
+        #expect(sung(LyricPhrasing.slides(alwaysOnTime, perSlide: 2)).first == ["There's never been a time", "That You didn't see me through God"])
+        // A line that is a clause of its own stays on its own line.
+        #expect(!LyricPhrasing.continues("And if you've been redeemed", with: "Sing the song", capitalizes: true))
+        #expect(!LyricPhrasing.continues("Mercy triumphed", with: "When the third day dawned", capitalizes: true))
+    }
+
+    @Test func aLoneLineFallsInTwoOnlyWhereItSplitsCleanly() {
+        #expect(LyricPhrasing.halves("Christ be magnified in me") == nil)
+        #expect(LyricPhrasing.halves("I worship You I worship You") == ["I worship You", "I worship You"])
+        #expect(LyricPhrasing.halves("Nothing else will do") == nil)
+        #expect(LyricPhrasing.halves("Let it [1(2)]rise let [6m]praise [5(5)]a[4(5)]rise") == ["Let it [1(2)]rise", "let [6m]praise [5(5)]a[4(5)]rise"])
+        #expect(LyricPhrasing.halves("No more pain and no more sorrow") == ["No more pain", "and no more sorrow"])
+        #expect(LyricPhrasing.halves("The willing and the wounded One") == nil)
+        #expect(LyricPhrasing.halves("He said that He loves me") == nil)
+        #expect(LyricPhrasing.slides(["Oh I surrender"], perSlide: 2) == [["Oh I surrender"]])
+        #expect(LyricPhrasing.slides(["Hallelujah hallelujah"], perSlide: 1) == [["Hallelujah hallelujah"]])
+    }
+
     @Test func invisibleCharactersDontReachTheSlide() {
         #expect(LyricCleanup.cleanLine("Is [5]this\u{200B} the [1]God") == "Is [5]this the [1]God")
         #expect(LyricCleanup.cleanLine("Way\u{00A0}maker\u{FEFF}") == "Way maker")
