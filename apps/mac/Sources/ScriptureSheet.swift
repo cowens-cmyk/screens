@@ -10,6 +10,9 @@ struct ScriptureSheet: View {
     let render: RenderContext?
     var initialReference = ""
     var target: SlideTarget? = nil
+    /// The caller puts the new passage in the plan itself (after the
+    /// selected item), so the sheet doesn't add it a second time.
+    var placesInPlan = false
     let onCreated: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -21,9 +24,30 @@ struct ScriptureSheet: View {
     @State private var loading = false
     @State private var addToTarget = true
     @State private var addToService = true
+    /// New passages default to the Scripture theme's Announcements look.
+    @AppStorage("scripture.announcementsLook") private var announcementsLook = true
 
-    /// The scripture template, or the target presentation's own theme.
+    private var addsToTarget: Bool { addToTarget && target != nil }
+
+    /// The Scripture theme has an Announcements design.
+    private var hasAnnouncementsDesign: Bool {
+        model.theme(BasicTemplates.scriptureThemeID)?.slides?
+            .contains { $0.name == ScriptureSlideBuilder.announcementsThemeSlideName } ?? false
+    }
+
+    /// A new passage (not slides added to a presentation) in the Announcements look.
+    private var usesAnnouncementsLook: Bool {
+        announcementsLook && !addsToTarget && hasAnnouncementsDesign
+    }
+
+    private var themeSlideName: String {
+        usesAnnouncementsLook ? ScriptureSlideBuilder.announcementsThemeSlideName : ScriptureSlideBuilder.themeSlideName
+    }
+
+    /// The Announcements look, the scripture template, or the target
+    /// presentation's own theme.
     private var themeId: String {
+        if usesAnnouncementsLook { return BasicTemplates.scriptureThemeID }
         let chosen = model.slideBuilding.scriptureThemeId ?? ""
         return chosen.isEmpty && addToTarget ? (target?.themeId ?? "") : chosen
     }
@@ -54,9 +78,15 @@ struct ScriptureSheet: View {
                 Toggle("Keep line breaks", isOn: $settings.keepsLineBreaks)
                 Toggle("Verse numbers", isOn: $settings.showsVerseNumbers)
                 Spacer()
+                if hasAnnouncementsDesign && !addsToTarget {
+                    Toggle("Announcements look", isOn: $announcementsLook)
+                        .help("The Scripture theme's Announcements Scripture design")
+                }
                 LyricsThemeChooser(appModel: model, render: render, themeId: model.slideBuildingBinding(\.scriptureThemeId))
+                    .disabled(usesAnnouncementsLook)
             }
             .onChange(of: settings.keepsLineBreaks) { _, _ in Task { await rebuild() } }
+            .onChange(of: themeSlideName) { _, _ in Task { await rebuild() } }
             .onChange(of: settings.showsVerseNumbers) { _, _ in Task { await rebuild() } }
             .onChange(of: themeId) { _, _ in Task { await rebuild() } }
             .onChange(of: addToTarget) { _, _ in Task { await rebuild() } }
@@ -65,7 +95,7 @@ struct ScriptureSheet: View {
                 .frame(minHeight: 260)
 
             DestinationPicker(target: target, addToTarget: $addToTarget)
-            if !(addToTarget && target != nil) {
+            if !addsToTarget && !placesInPlan {
                 AddToCurrentServiceToggle(model: model, isOn: $addToService)
             }
 
@@ -90,6 +120,7 @@ struct ScriptureSheet: View {
         .padding(16)
         .frame(width: 620)
         .task {
+            await model.themesFilled([BasicTemplates.scriptureThemeID])
             reference = initialReference
             if settings.translations.isEmpty { await settings.refreshTranslations() }
             if parsed != nil { await load() }
@@ -140,7 +171,7 @@ struct ScriptureSheet: View {
         guard let passage else { return }
         await model.themesFilled([themeId])
         slides = ScriptureSlideBuilder.slides(
-            for: passage, format: settings.format, theme: model.theme(themeId))
+            for: passage, format: settings.format, theme: model.theme(themeId), themeSlideName: themeSlideName)
     }
 
     private func create() {
@@ -156,7 +187,7 @@ struct ScriptureSheet: View {
             return
         }
         var presentation = ScriptureSlideBuilder.presentation(
-            for: passage, format: settings.format, theme: model.theme(themeId))
+            for: passage, format: settings.format, theme: model.theme(themeId), themeSlideName: themeSlideName)
         presentation.slides = slides.map { slide in
             var slide = slide
             slide.notes = passage.copyright
@@ -164,7 +195,7 @@ struct ScriptureSheet: View {
         }
         presentation.folder = model.newPlacement.folder(for: .presentation)
         model.createInDrive(presentation)
-        AddToCurrentServiceToggle.add(presentation.id, model: model, if: addToService)
+        AddToCurrentServiceToggle.add(presentation.id, model: model, if: addToService && !placesInPlan)
         dismiss()
         onCreated(presentation.id)
     }

@@ -208,7 +208,7 @@ struct PlanShell: View {
                 ScheduleServiceSheet(model: model, planID: plan.id)
             }
             .sheet(isPresented: $scriptureShown) {
-                ScriptureSheet(model: model, render: render) { id in addToPlan(id) }
+                ScriptureSheet(model: model, render: render, placesInPlan: true) { id in addToPlan(id) }
             }
             .sheet(isPresented: $creatingPlan) {
                 NewServiceSheet(model: model) { id, startedEmpty in

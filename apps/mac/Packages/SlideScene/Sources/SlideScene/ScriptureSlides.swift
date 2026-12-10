@@ -10,6 +10,9 @@ import RenderEngine
 public enum ScriptureSlideBuilder {
 
     public static let themeSlideName = "Bible"
+    /// The Scripture theme's design for the weekly verse shown after the
+    /// announcements; new passages use it when the theme has it.
+    public static let announcementsThemeSlideName = "Announcements Scripture"
     public static let scriptureObjectName = "Verse"
     public static let referenceObjectName = "Reference"
 
@@ -72,6 +75,7 @@ public enum ScriptureSlideBuilder {
         for passage: BiblePassage,
         format: ScriptureFormat,
         theme: Theme?,
+        themeSlideName: String = themeSlideName,
         folder: String? = nil
     ) -> Presentation {
         var presentation = Presentation(
@@ -80,7 +84,7 @@ public enum ScriptureSlideBuilder {
             presentationKind: .deck,
             themeId: theme?.id ?? "",
             folder: folder,
-            slides: slides(for: passage, format: format, theme: theme)
+            slides: slides(for: passage, format: format, theme: theme, themeSlideName: themeSlideName)
         )
         presentation.category = PresentationTypes.bible
         if let copyright = passage.copyright, !copyright.isEmpty {
