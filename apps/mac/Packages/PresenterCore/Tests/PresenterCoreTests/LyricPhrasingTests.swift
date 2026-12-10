@@ -176,6 +176,16 @@ import Testing
         #expect(!LyricPhrasing.continues("Mercy triumphed", with: "When the third day dawned", capitalizes: true))
     }
 
+    @Test func aLongishFirstLinePairsWithTheShortLinesAfterIt() {
+        let verse2 = ["In the [1]humble town of David", "A [1sus4]Savior born to[1]day", "The [6m]one who would",
+                      "Be [5add4]called Emmanu[4(2)]el", "Be[1]hold the host of heaven", "With [1sus4]holy roar pro[1]claim",
+                      "The [6m7]one who would", "Be [5sus4]called Emmanu[4(2)]el"]
+        #expect(sung(LyricPhrasing.slides(verse2, perSlide: 2)) == [
+            ["In the humble town of David", "A Savior born today"], ["The one who would", "Be called Emmanuel"],
+            ["Behold the host of heaven", "With holy roar proclaim"], ["The one who would", "Be called Emmanuel"],
+        ])
+    }
+
     @Test func aLoneLineFallsInTwoOnlyWhereItSplitsCleanly() {
         #expect(LyricPhrasing.halves("Christ be magnified in me") == nil)
         #expect(LyricPhrasing.halves("I worship You I worship You") == ["I worship You", "I worship You"])
