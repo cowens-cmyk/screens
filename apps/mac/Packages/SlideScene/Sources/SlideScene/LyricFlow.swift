@@ -111,16 +111,31 @@ public enum LyricFlow {
             return CTLineGetTypographicBounds(line, nil, nil, nil)
         }
         let sortedPositions = positions.sorted { $0.0 < $1.0 }
+        // The stage pads words under crowded chords (ChordStackPadding), so
+        // a line's words reach further right by as much as they are moved.
+        let spaceWidth = max(prefixWidths(" ", font: font).last ?? 1, 1)
+        let hyphenWidth = prefixWidths("-", font: font).last ?? 0
         func reach(from: Int, through last: Int) -> Double {
             var cursor = -Double.greatestFiniteMagnitude
             var right = 0.0
+            var shift = 0.0
+            let end = min(last, joined.count)
             for (position, symbol) in sortedPositions where position >= from && position <= last {
-                let x = max(offsets[min(position, joined.count)] - offsets[from], cursor)
+                let at = min(position, joined.count)
+                let natural = offsets[at] - offsets[from] + shift
+                let push = cursor - natural
+                if push > spaceWidth * ChordStackPadding.crowdTolerance, at > from, at < end, joined[at] != " " {
+                    let insert = ChordStackPadding.crowdInsert(
+                        push: push, inWord: joined[at - 1] != " ", space: spaceWidth, hyphen: hyphenWidth)
+                    shift += Double(insert.filter { $0 == " " }.count) * spaceWidth
+                        + (insert.hasPrefix("-") ? hyphenWidth : 0)
+                }
+                let x = max(offsets[at] - offsets[from] + shift, cursor)
                 let width = chordWidth(symbol)
                 right = max(right, x + width)
                 cursor = x + width + chordGap
             }
-            return right
+            return max(right, offsets[end] - offsets[from] + shift)
         }
 
         var best: (scale: Double, breaks: [Int])?
