@@ -167,7 +167,12 @@ final class ShepherdSync {
                 // A plan still named the old way ("2026-11-22 — …") is read
                 // once more to get its date written out.
                 if let existing, existing.mxuPlanVersion == version, !Self.hasFlaggedSongs(existing),
-                   !Self.hasNumericDateName(existing) { continue }
+                   !Self.hasNumericDateName(existing) {
+                    // The next service's keys go on its songs even when its
+                    // plan hasn't changed since another plan was next.
+                    if index == 0 { await applyKeys(existing.items, service: existing.id, model: model) }
+                    continue
+                }
 
                 let detail: ShepherdClient.PlanDetail
                 if let read = details[plan.id] { detail = read } else { detail = try await client.plan(id: plan.id) }
@@ -198,7 +203,7 @@ final class ShepherdSync {
                     if index == 0, let id = existing?.id ?? model.resident.services.value(
                         ShepherdDayPick.serviceID(forPlan: plan.id))?.id,
                        let items = model.resident.services.value(id)?.items {
-                        await applyKeys(items, model: model)
+                        await applyKeys(items, service: id, model: model)
                     }
                     continue
                 }
@@ -245,7 +250,9 @@ final class ShepherdSync {
                     _ = try? await model.createInDrive(service).value
                     created += 1
                 }
-                if index == 0 { await applyKeys(items, model: model) }
+                if index == 0 {
+                    await applyKeys(items, service: existing?.id ?? ShepherdDayPick.serviceID(forPlan: plan.id), model: model)
+                }
             }
 
             // Each upcoming Wednesday Night plan runs as a students night
@@ -598,13 +605,28 @@ final class ShepherdSync {
 
     /// The next service's keys become each song's display key, so chords and
     /// Nashville numbers on stage match what the band plays.
-    private func applyKeys(_ items: [ServiceItem], model: AppModel) async {
+    /// Each key is noted on its plan item once applied, so a later pass
+    /// leaves a key the operator picks since alone; a new key in the plan
+    /// clears the note (PlanFeed) and is applied in turn.
+    private func applyKeys(_ items: [ServiceItem], service id: String, model: AppModel) async {
+        var applied: [String: String] = [:]
         for item in items {
             guard let key = ServiceLinkLogic.pendingSongKey(for: item),
                   let presentation = try? await model.client.loadValue(Presentation.self, id: item.refId),
                   let update = ServiceLinkLogic.songKeyUpdate(playing: key, presentation: presentation)
             else { continue }
             model.updatePresentation(item.refId) { $0.displayKey = update.displayKey }
+            applied[item.id] = update.appliedKey
+        }
+        guard !applied.isEmpty else { return }
+        let done = applied
+        model.updateMainService(id) { service in
+            for index in service.items.indices {
+                let item = service.items[index]
+                if let key = done[item.id], item.mxuSongKey?.trimmingCharacters(in: .whitespaces) == key {
+                    service.items[index].mxuSongKeyApplied = key
+                }
+            }
         }
     }
 }
