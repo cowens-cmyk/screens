@@ -164,7 +164,15 @@ public enum LyricPhrasing {
         }
         // A word sung twice ("Hallelujah hallelujah", "Jesus Jesus").
         let shouts = said.map { $0.count == 2 && $0[0] == $0[1] }
-        let short = stanza.indices.map { hasWords(texts[$0]) && words(texts[$0]).count <= shortLine && !tail[$0] }
+        var short = stanza.indices.map { hasWords(texts[$0]) && words(texts[$0]).count <= shortLine && !tail[$0] }
+        // "In the humble town of David / A Savior born today / The one who
+        // would / Be called Emmanuel…": a first line a word or two long, then
+        // short lines to the end, an odd number of them, pairs from the first
+        // line, so neither end is left alone.
+        if stanza.count >= 4, !short[0], hasWords(texts[0]), words(texts[0]).count <= shortLine + 2,
+           (stanza.count - 1) % 2 == 1, short.dropFirst().allSatisfy({ $0 }) {
+            short[0] = true
+        }
         var runStart = Array(stanza.indices)
         for i in stanza.indices.dropFirst() where short[i] && short[i - 1] && !restarts[i] { runStart[i] = runStart[i - 1] }
         // Where line i falls in the pairing. A chart line cut short ("It's
