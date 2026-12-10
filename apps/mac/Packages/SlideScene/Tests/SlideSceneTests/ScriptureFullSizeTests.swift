@@ -37,3 +37,33 @@ import Testing
         #expect(!TextRasterizer.overflows(styled, sceneFrame: item.frame.size))
     }
 }
+
+/// The weekly verse after the announcements: a new passage laid out by the
+/// Scripture theme's Announcements design keeps that design on every slide.
+@Test func aPassageCanUseTheAnnouncementsDesign() throws {
+    let style = TextStyle(fontName: "Helvetica Neue", fontSize: 60, colorHex: "#FFFFFFFF")
+    func design(_ name: String) -> Slide {
+        Slide(id: name, name: name, objects: [
+            SlideObject(id: "v", objectKind: .text, name: "Verse", text: "",
+                        x: 220, y: 230, width: 1480, height: 540, textStyle: style),
+            SlideObject(id: "r", objectKind: .text, name: "Reference", text: "",
+                        x: 220, y: 800, width: 1480, height: 70, textStyle: style),
+        ])
+    }
+    let theme = Theme(id: BasicTemplates.scriptureThemeID, name: "Scripture", fontFamily: "Helvetica Neue", fontSize: 60,
+                      textColorHex: "#FFFFFFFF", backgroundColorHex: "#000000FF",
+                      slides: [design("Bible"), design(ScriptureSlideBuilder.announcementsThemeSlideName)])
+    let passage = BiblePassage(
+        reference: try #require(BibleReference.parse("Genesis 50:20")),
+        translation: BibleTranslation(source: .esv, id: "ESV", abbreviation: "ESV", name: "ESV"),
+        verses: [BibleVerse(chapter: 50, verse: 20, text: "As for you, you meant evil against me, but God meant it for good.")])
+
+    let built = ScriptureSlideBuilder.presentation(
+        for: passage, format: ScriptureFormat(), theme: theme,
+        themeSlideName: ScriptureSlideBuilder.announcementsThemeSlideName)
+    #expect(built.themeId == BasicTemplates.scriptureThemeID)
+    #expect(built.category == PresentationTypes.bible)
+    #expect(!built.slides.isEmpty)
+    #expect(built.slides.allSatisfy { $0.themeSlideName == ScriptureSlideBuilder.announcementsThemeSlideName })
+    #expect(built.slides.first?.objects.map(\.name) == ["Verse", "Reference"])
+}
