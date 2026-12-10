@@ -63,6 +63,46 @@ enum ChordStackPadding {
                 }
             }
         }
+
+        // A wide chord just before another ("[5sus4]of [5]His love") pushes
+        // the next one right of where it sits, past its word ("5" over
+        // "love"). The word moves along with it: spaces before a word, or a
+        // hyphen and spaces inside one ("Fath-  er"), just enough for the
+        // chord before, so each chord sits where the chart has it.
+        let hyphen = width("-", font)
+        for l in lines.indices {
+            let here = out.indices.filter { out[$0].line == l }.sorted { out[$0].column < out[$1].column }
+            guard here.count > 1 else { continue }
+            var cursor = -Double.greatestFiniteMagnitude
+            for index in here {
+                let chars = Array(lines[l])
+                let column = out[index].column
+                let natural = width(String(chars[..<min(max(0, column), chars.count)]), font)
+                let push = cursor - natural
+                if push > space * crowdTolerance, column > 0, column < chars.count, chars[column] != " " {
+                    let insert = crowdInsert(push: push, inWord: chars[column - 1] != " ", space: space, hyphen: hyphen)
+                    lines[l] = String(chars[..<column]) + insert + String(chars[column...])
+                    for other in here where out[other].column >= column {
+                        out[other].column += insert.count
+                    }
+                }
+                let x = max(width(String(Array(lines[l]).prefix(out[index].column)), font), cursor)
+                cursor = x + width(out[index].symbol, chordFont) + gap
+            }
+        }
         return (lines.joined(separator: "\n"), out)
+    }
+
+    /// A chord pushed less than this many spaces still reads on its letter.
+    static let crowdTolerance = 0.5
+
+    /// What goes before a crowded chord's letter: spaces before a word, a
+    /// hyphen and spaces inside one.
+    static func crowdInsert(push: Double, inWord: Bool, space: Double, hyphen: Double) -> String {
+        let room = inWord ? max(0, push - hyphen) : push
+        // Inside a word at least one space after the hyphen, so "fore- ver"
+        // reads as two sung syllables, not a hyphenated spelling.
+        let count = max(inWord ? 1 : 0, Int((room / space).rounded(.up)))
+        return (inWord ? "-" : "") + String(repeating: " ", count: count)
     }
 }
