@@ -82,6 +82,17 @@ public enum StageScenes {
         }
     }
 
+    /// The layer whose video takes over the stage: one playing once, the
+    /// foreground's first, then the background's. A looping video never
+    /// does (a logo loop over the walkout, a motion background): its time
+    /// left starts over every pass, so the stage keeps its own layout, such
+    /// as Before Service's countdown to the next service.
+    public static func stageVideoLayer(
+        playing: Set<LayerKind>, playsOnce: Set<LayerKind>, foreground: LayerKind = .videos
+    ) -> LayerKind? {
+        [foreground, .loopingVideos].first { playing.contains($0) && playsOnce.contains($0) }
+    }
+
     /// The live video (a foreground one, or one playing once on the
     /// background layer), while it has time left. A paused video keeps the
     /// stage — it is still on the audience screen.

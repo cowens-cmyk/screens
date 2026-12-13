@@ -401,3 +401,16 @@ private func videoBox(_ layout: ConfidenceLayout = videoLayout) -> CGRect {
     #expect(template.showingAudience(screenID: nil) == template)
     #expect(ConfidenceLayoutTemplate.worship.make(name: "W").showingAudience(screenID: "AUD-1").hasAudienceBox == false)
 }
+
+@Test func aLoopingVideoNeverTakesOverTheStage() {
+    // The Hope logo looping over the walkout: the stage keeps Before Service.
+    #expect(StageScenes.stageVideoLayer(playing: [.videos], playsOnce: []) == nil)
+    #expect(StageScenes.stageVideoLayer(playing: [.loopingVideos], playsOnce: []) == nil)
+    #expect(StageScenes.stageVideoLayer(playing: [.videos, .loopingVideos], playsOnce: []) == nil)
+    // A countdown or bumper video playing once still does, foreground first.
+    #expect(StageScenes.stageVideoLayer(playing: [.videos], playsOnce: [.videos]) == .videos)
+    #expect(StageScenes.stageVideoLayer(playing: [.loopingVideos], playsOnce: [.loopingVideos]) == .loopingVideos)
+    #expect(StageScenes.stageVideoLayer(playing: [.videos, .loopingVideos], playsOnce: [.videos, .loopingVideos]) == .videos)
+    // A logo loop in front of a video playing once behind it: the one playing once.
+    #expect(StageScenes.stageVideoLayer(playing: [.videos, .loopingVideos], playsOnce: [.loopingVideos]) == .loopingVideos)
+}
