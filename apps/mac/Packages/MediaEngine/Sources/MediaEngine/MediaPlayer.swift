@@ -97,6 +97,7 @@ final class MediaPlayer: @unchecked Sendable {
         playRate = rate
         player = AVQueuePlayer()
         player.audioOutputDeviceUniqueID = audioDeviceUID
+        appliedAudioDeviceUID.value = audioDeviceUID
         player.actionAtItemEnd = loop ? .advance : .pause
         let item = AVPlayerItem(asset: media.asset)
         // A portrait phone video turned upright; the looper's copies of
@@ -272,7 +273,21 @@ final class MediaPlayer: @unchecked Sendable {
         return await player.preroll(atRate: Float(playRate))
     }
 
-    func setAudioOutputDevice(uid: String?) {
+    /// The device last handed to the player. Setting the same one again
+    /// isn't free: AVPlayer rebuilds its output and waits on the video
+    /// decoder for it, on the caller's thread (7.9 s on the main thread when
+    /// an unrelated USB device came and went).
+    private let appliedAudioDeviceUID = Locked<String?>(nil)
+
+    /// Routes the sound to `uid` (nil: the system output). The same device
+    /// again is skipped unless `force`, for a device that went and came back.
+    func setAudioOutputDevice(uid: String?, force: Bool = false) {
+        let changed = appliedAudioDeviceUID.withLock { applied -> Bool in
+            guard force || applied != uid else { return false }
+            applied = uid
+            return true
+        }
+        guard changed else { return }
         player.audioOutputDeviceUniqueID = uid
     }
 

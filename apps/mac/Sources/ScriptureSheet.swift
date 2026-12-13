@@ -25,7 +25,7 @@ struct ScriptureSheet: View {
     @State private var addToTarget = true
     @State private var addToService = true
     /// New passages default to the Scripture theme's Announcements look.
-    @AppStorage("scripture.announcementsLook") private var announcementsLook = true
+    @HotDefault("scripture.announcementsLook") private var announcementsLook = true
 
     private var addsToTarget: Bool { addToTarget && target != nil }
 

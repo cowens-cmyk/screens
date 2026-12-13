@@ -94,12 +94,54 @@ final class ShepherdSync {
         timer?.invalidate()
         timer = nil
         guard autoSync else { return }
-        timer = Timer.scheduledTimer(withTimeInterval: Self.refreshInterval, repeats: true) { _ in
-            Task { @MainActor in
-                let sync = ShepherdSync.shared
-                if sync.isConfigured { await sync.sync() }
-            }
+        lastTimedSync = Date()
+        timer = Timer.scheduledTimer(withTimeInterval: Self.timerTick, repeats: true) { _ in
+            Task { @MainActor in ShepherdSync.shared.timerFired() }
         }
+    }
+
+    /// The timer looks once a minute; the check itself still runs every ten.
+    static let timerTick: TimeInterval = 60
+    /// Slides changed this recently means a service is being run.
+    nonisolated static let presentingWindow: TimeInterval = 15 * 60
+    private var lastTimedSync = Date()
+    private var lastLiveSlideID: String?
+    private var lastLiveChange = Date.distantPast
+    private var deferredSince: Date?
+
+    /// The ten-minute check waits while a service is being presented: a
+    /// check reads every planned song's chart on the main thread, and in
+    /// the services that showed as slide clicks taking a quarter second
+    /// and more. It catches up once slides have gone fifteen minutes
+    /// without changing (a walkout loop left up counts as finished).
+    private func timerFired() {
+        let now = Date()
+        let live = controls?.liveSlideID
+        if live != lastLiveSlideID {
+            lastLiveSlideID = live
+            lastLiveChange = now
+        }
+        guard isConfigured, now.timeIntervalSince(lastTimedSync) >= Self.refreshInterval else { return }
+        if Self.isPresenting(liveSlideID: live, lastLiveChange: lastLiveChange, now: now) {
+            if deferredSince == nil {
+                deferredSince = now
+                DiagnosticsStore.shared.note("shepherd.syncDeferred", detail: "a service is being presented")
+            }
+            return
+        }
+        if let since = deferredSince {
+            DiagnosticsStore.shared.note(
+                "shepherd.syncCatchUp", detail: "waited \(Int(now.timeIntervalSince(since) / 60)) min for the service")
+            deferredSince = nil
+        }
+        lastTimedSync = now
+        Task { await sync() }
+    }
+
+    /// Whether a service is being run: something is on screen and the
+    /// slide changed within the last fifteen minutes.
+    nonisolated static func isPresenting(liveSlideID: String?, lastLiveChange: Date, now: Date) -> Bool {
+        liveSlideID != nil && now.timeIntervalSince(lastLiveChange) < presentingWindow
     }
 
     /// Checks the key and shows which Shepherd connection it belongs to.
