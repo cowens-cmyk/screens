@@ -172,11 +172,14 @@ final class MediaTransportController {
             )
             if !target.candidate.isLooping { playsOnce.insert(layer) }
         }
-        // The stage's video: the foreground one, else a video playing once on
-        // the background layer (videos come in as Background, and one that
-        // doesn't loop is there to be watched, not to sit behind lyrics).
-        let stageVideo = wanted[TransportTarget.defaultLayer.rawValue]
-            ?? (playsOnce.contains(.loopingVideos) ? wanted[LayerKind.loopingVideos.rawValue] : nil)
+        // The stage's video: one playing once, foreground first (videos come
+        // in as Background, and one that doesn't loop is there to be
+        // watched, not to sit behind lyrics). A looping one, like the Hope
+        // logo over the walkout, leaves the stage on its layout.
+        let stageVideo = StageScenes.stageVideoLayer(
+            playing: Set(wanted.keys.compactMap(LayerKind.init(rawValue:))), playsOnce: playsOnce,
+            foreground: TransportTarget.defaultLayer
+        ).flatMap { wanted[$0.rawValue] }
         var info = render.confidenceInfo
         let current = info.videoCountdowns
 
