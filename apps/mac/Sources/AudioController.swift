@@ -776,7 +776,7 @@ final class AudioController {
         return player
     }
 
-    private func reapplyAllRouting() {
+    private func reapplyAllRouting(changedDevices: Set<String> = []) {
         for player in players {
             let routing = player.playlistID.map { resolveRouting(forPlaylist: $0) }
                 ?? defaultRouting()
@@ -785,19 +785,24 @@ final class AudioController {
                 delayMs: routing.delayMs
             )
         }
-        applyDefaultRoutingToMedia()
+        applyDefaultRoutingToMedia(changedDevices: changedDevices)
     }
 
-    private func applyDefaultRoutingToMedia() {
+    private func applyDefaultRoutingToMedia(changedDevices: Set<String> = []) {
         let routing = routing(forMix: mediaMixId)
-        media.setAudioOutputDevice(uid: routing.device?.uid)
+        let uid = routing.device?.uid
+        media.setAudioOutputDevice(uid: uid, force: uid.map(changedDevices.contains) ?? false)
         media.setAudioOutputDelay(milliseconds: routing.delayMs)
     }
 
     private func deviceListChanged() {
+        let before = Set(outputDevices.map(\.uid))
         outputDevices = AudioDeviceList.outputDevices()
+        let changed = before.symmetricDifference(outputDevices.map(\.uid))
+        DiagnosticsStore.shared.note(
+            "audio.devices", detail: "\(outputDevices.count) outputs, changed: \(changed.sorted().joined(separator: ", "))")
 
-        reapplyAllRouting()
+        reapplyAllRouting(changedDevices: changed)
         onRoutingChanged?()
     }
 }

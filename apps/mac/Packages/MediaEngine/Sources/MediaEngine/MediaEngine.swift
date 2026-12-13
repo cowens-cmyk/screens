@@ -368,13 +368,16 @@ public final class MediaEngine: @unchecked Sendable {
         players.value.mapValues(\.transport)
     }
 
-    public func setAudioOutputDevice(uid: String?) {
+    /// Sends video sound to `uid` (nil: the system output). Players already
+    /// on that device are left alone unless `force` (the device went away
+    /// and came back, so the players need it handed over again).
+    public func setAudioOutputDevice(uid: String?, force: Bool = false) {
         audioDeviceUID.value = uid
         for player in players.value.values {
-            player.setAudioOutputDevice(uid: uid)
+            player.setAudioOutputDevice(uid: uid, force: force)
         }
         for standby in standbyPlayers.value.values {
-            standby.player.setAudioOutputDevice(uid: uid)
+            standby.player.setAudioOutputDevice(uid: uid, force: force)
         }
     }
 
