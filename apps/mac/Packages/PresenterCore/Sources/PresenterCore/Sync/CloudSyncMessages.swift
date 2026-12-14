@@ -87,6 +87,8 @@ public enum CloudServerMessage: Equatable, Sendable {
     case blob(sha: String)
     /// A tap on the phone remote.
     case remote(PhoneRemote.Request)
+    /// A phone is watching this Mac: send what's live for this many seconds.
+    case remoteWatch(seconds: Int)
     /// One of Claude's MCP requests, passed on by the CMS: the JSON-RPC
     /// message as it came, and the account that sent it.
     case claude(id: String, body: Data, user: String?)
@@ -129,6 +131,8 @@ public enum CloudServerMessage: Equatable, Sendable {
             return .pong
         case "remote":
             return PhoneRemote.request(object).map(CloudServerMessage.remote) ?? .unknown(type)
+        case "remote-watch":
+            return PhoneRemote.watchSeconds(object).map { CloudServerMessage.remoteWatch(seconds: $0) } ?? .unknown(type)
         case "claude":
             guard let id = object["id"] as? String, let body = object["body"] as? String else { return .unknown(type) }
             return .claude(id: id, body: Data(body.utf8), user: object["user"] as? String)

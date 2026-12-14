@@ -30,8 +30,8 @@ struct CloudSettingsForm: View {
                     }
                     Toggle("Phone remote: take commands from the CMS", isOn: $phoneRemote)
                     Text(runsHere
-                        ? "Sunday › Screens › Remote in the CMS can move slides, fire plan items, clear, run timers and send stage messages on this Mac, from anywhere."
-                        : "Only the Mac with Run on this Mac on (Service Day) follows the phone remote. This one doesn't.")
+                        ? "The phone remote can move slides, fire plan items, clear, run timers and send stage messages on this Mac, from anywhere."
+                        : "The phone remote controls this Mac when it\u{2019}s picked in the remote\u{2019}s list of Macs. It starts on the Mac with Run on this Mac on (Service Day).")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

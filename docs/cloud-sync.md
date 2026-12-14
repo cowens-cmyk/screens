@@ -92,8 +92,8 @@ frames. `bytes` fields are standard base64.
 | `{t:'push', ref, kind, id, bytes, mode, base?}` | Changes to one document. `mode` is `'changes'` (encodeChangesSince the heads the hub already has), `'snapshot'` (a full save of the same history, sent when the hub asks, so it can drop older chunks) or `'reset'` (a full save of a new history replacing the document: it was deleted and made again, or replaced wholesale). `base`, sent with a snapshot or reset, is the last hub `seq` this Mac had applied when it saved; compaction keeps other Macs' chunks after it. |
 | `{t:'delete', ref, kind, id}` | The document was deleted. |
 | `{t:'ping'}` | Keep-alive; answered with `{t:'pong'}`. |
-| `{t:'remote-done', id, ok, message?}` | The phone remote's tap with that `id` was done (`ok:true`) or not (`message` says why, short and factual). Only the Mac that follows the remote sends it. |
-| `{t:'live', state}` | What's live, for the phone remote: on connecting, on every change and at least every 5 s. Under 64 KB. `state` is the booth board's state (`sentAt`, `app`, `status`, `timers`, `transport`, `stage`; see BoothRelay) plus `ids {serviceId, itemId, presentationId, slideId, slideIndex}` (nulls when nothing is live; `serviceId`/`itemId` only when the live slide was fired from the current plan), `combos [{id, name}]` (up to 40) and `deviceName`. |
+| `{t:'remote-done', id, ok, message?}` | The phone remote's tap with that `id` was done (`ok:true`) or not (`message` says why, short and factual). Only the Mac that follows the tap sends it. |
+| `{t:'live', state}` | What's live, for the phone remote. The Mac running the service sends it on connecting, on every change and at least every 5 s; any other Mac only for the seconds a `remote-watch` asked for (and for a minute after doing a tap marked for it). Under 64 KB. `state` is the booth board's state (`sentAt`, `app`, `status`, `timers`, `transport`, `stage`; see BoothRelay) plus `ids {serviceId, itemId, presentationId, slideId, slideIndex}` (nulls when nothing is live; `serviceId`/`itemId` only when the live slide was fired from the current plan), `combos [{id, name}]` (up to 40), `deviceName` and `runsService` (0.45.61 and later; the hub keeps each Mac's state, and only a Mac not saying `false` as "the" live state for older pages). |
 
 `ref` is the client's own number for the request, echoed in the answer.
 
@@ -108,7 +108,8 @@ frames. `bytes` fields are standard base64.
 | `{t:'ack', ref, seq}` | A push or delete was stored at `seq`. |
 | `{t:'error', ref, code, message}` | A request was refused. `code`: `'deleted'` (pushing `changes` to a deleted document; the client should delete its copy), `'too-large'`, `'bad-request'`. |
 | `{t:'want-snapshot', kind, id}` | The document has many chunks since its last snapshot; the client should push `mode:'snapshot'` when it can. |
-| `{t:'remote', id, cmd, args}` | A tap on the phone remote (CMS, Sunday › Screens › Remote). Only the Mac with Run on this Mac on and Settings › Integrations › Sync › Phone remote on does it and answers with `remote-done`; every other Mac ignores it. See The phone remote. |
+| `{t:'remote', id, cmd, args, to?}` | A tap on the phone remote (screens.hopejc.org/remote, or Sunday › Screens › Remote in the CMS). With `to` (the device id of the Mac picked on the phone), the hub sends it to that Mac only, and it does it while Settings › Integrations › Sync › Phone remote is on, whether or not it runs the service. Without `to` (an older page), it goes to every Mac and only the one with Run on this Mac on does it. The Mac that does it answers with `remote-done`. Versions before 0.45.61 ignore `to`, so they act only when they run the service. See The phone remote. |
+| `{t:'remote-watch', seconds}` | A phone has this Mac picked: send `live` for that many seconds (held to 1…120; the hub asks again every 20 s or so while the phone watches). The Mac running the service sends anyway. Older versions ignore it. |
 | `{t:'blob', sha}` | A media file finished uploading (any Mac, the receiver included). A Mac waiting for it can fetch it now. Best effort: a Mac that misses it finds the file on its next HEAD. |
 
 A catch-up item has the same fields as a `change`, with `mode` one of
@@ -131,6 +132,14 @@ Commands (`cmd`, then `args`), done the way the Wi-Fi remote's Local API calls a
 | `service` | `{id}` | Makes that plan the current one. |
 
 Anything else answers `ok:false`, "Unknown command."; missing arguments answer `ok:false` saying what's missing.
+
+Which Mac follows (`PhoneRemote.follows`, `PhoneRemote.sendsLive`, tested in
+`PhoneRemoteTests`): nothing with Phone remote off on the Mac; a tap with `to`
+on the Mac it was sent to; a tap without `to` on the Mac running the service.
+Live state from the Mac running the service always, from another Mac while a
+`remote-watch` lasts. The CMS side (the Mac picker, the hub's routing, the
+sign-in for screens.hopejc.org) is in the automation repo's
+docs/cms/SCREENS.md.
 
 ### Ordering and compaction
 

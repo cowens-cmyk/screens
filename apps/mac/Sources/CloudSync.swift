@@ -321,6 +321,9 @@ final class CloudSync {
                 if case .remote(let request) = decoded {
                     // The phone remote's tap: done here, not in the library.
                     Task { await PhoneRemoteController.shared.handle(request) }
+                } else if case .remoteWatch(let seconds) = decoded {
+                    // A phone picked this Mac: say what's live for a while.
+                    Task { await PhoneRemoteController.shared.watch(seconds: seconds) }
                 } else if case .claude(let id, let body, let user) = decoded {
                     // Claude's request: answered by this Mac's MCP tools.
                     Task { await ClaudeRelay.shared.handle(id: id, body: body, user: user) }

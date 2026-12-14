@@ -96,4 +96,49 @@ struct PhoneRemoteTests {
         let done = try JSONSerialization.jsonObject(with: CloudClientMessage.claudeDone(id: "c-1", body: "{}").encoded()) as? [String: Any]
         #expect(done?["t"] as? String == "claude-done" && done?["id"] as? String == "c-1" && done?["body"] as? String == "{}")
     }
+
+    // MARK: Picking a Mac (screens.hopejc.org/remote)
+
+    @Test func aTapForAPickedMacCarriesItsID() {
+        guard case .remote(let marked) = decode(#"{"t":"remote","id":"r","cmd":"advance","args":{"steps":1},"to":"3ac8-mac"}"#),
+              case .remote(let plain) = decode(#"{"t":"remote","id":"r","cmd":"advance","args":{"steps":1}}"#),
+              case .remote(let empty) = decode(#"{"t":"remote","id":"r","cmd":"advance","args":{"steps":1},"to":""}"#)
+        else {
+            Issue.record("not read as remote messages")
+            return
+        }
+        #expect(marked.to == "3ac8-mac" && marked.command == .success(.advance(steps: 1)))
+        #expect(plain.to == nil)
+        #expect(empty.to == nil)
+    }
+
+    @Test func aPickedMacFollowsEvenWhenItDoesNotRunTheService() {
+        let marked = PhoneRemote.Request(id: "r", command: .success(.advance(steps: 1)), to: "this-mac")
+        let plain = PhoneRemote.Request(id: "r", command: .success(.advance(steps: 1)))
+        #expect(PhoneRemote.follows(marked, enabled: true, runsService: false))
+        #expect(PhoneRemote.follows(marked, enabled: true, runsService: true))
+        // An older page's tap: only the Mac running the service, as before.
+        #expect(PhoneRemote.follows(plain, enabled: true, runsService: true))
+        #expect(!PhoneRemote.follows(plain, enabled: true, runsService: false))
+        // Phone remote off on this Mac: nothing, picked or not.
+        #expect(!PhoneRemote.follows(marked, enabled: false, runsService: true))
+        #expect(!PhoneRemote.follows(plain, enabled: false, runsService: true))
+    }
+
+    @Test func theHubsAskToWatchIsReadAndHeldToTwoMinutes() {
+        #expect(decode(#"{"t":"remote-watch","seconds":60}"#) == .remoteWatch(seconds: 60))
+        #expect(decode(#"{"t":"remote-watch"}"#) == .remoteWatch(seconds: 60))
+        #expect(decode(#"{"t":"remote-watch","seconds":86400}"#) == .remoteWatch(seconds: PhoneRemote.watchLimitSeconds))
+        #expect(decode(#"{"t":"remote-watch","seconds":-5}"#) == .remoteWatch(seconds: 1))
+        #expect(decode(#"{"t":"remote-watch","seconds":true}"#) == .remoteWatch(seconds: 60))
+    }
+
+    @Test func liveStateGoesFromTheServiceMacAlwaysAndAnotherOnlyWhileWatched() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        #expect(PhoneRemote.sendsLive(enabled: true, runsService: true, watchedUntil: nil, now: now))
+        #expect(!PhoneRemote.sendsLive(enabled: true, runsService: false, watchedUntil: nil, now: now))
+        #expect(PhoneRemote.sendsLive(enabled: true, runsService: false, watchedUntil: now.addingTimeInterval(30), now: now))
+        #expect(!PhoneRemote.sendsLive(enabled: true, runsService: false, watchedUntil: now.addingTimeInterval(-1), now: now))
+        #expect(!PhoneRemote.sendsLive(enabled: false, runsService: true, watchedUntil: now.addingTimeInterval(30), now: now))
+    }
 }

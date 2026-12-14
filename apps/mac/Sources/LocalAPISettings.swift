@@ -224,15 +224,14 @@ struct PhoneRemoteAnywhereRow: View {
         if !sync.isLinked {
             return (false, "This Mac isn\u{2019}t linked to the church library (Integrations \u{203A} Sync), so the CMS can\u{2019}t reach it.")
         }
-        if !runsHere {
-            return (false, "Only the Mac with Run on this Mac on (Service Day) follows it. This Mac doesn\u{2019}t.")
-        }
         if !takesCommands {
             return (false, "Off on this Mac.")
         }
         switch sync.status {
         case .live, .catchingUp:
-            return (true, "This Mac follows it now.")
+            return runsHere
+                ? (true, "This Mac follows it now.")
+                : (true, "This Mac follows it when it\u{2019}s picked in the remote\u{2019}s list of Macs. The remote starts on the Mac running the service.")
         default:
             return (false, "Not connected to the CMS right now. It follows again as soon as it reconnects.")
         }

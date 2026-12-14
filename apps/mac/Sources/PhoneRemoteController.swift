@@ -2,15 +2,17 @@ import Foundation
 import LocalAPI
 import PresenterCore
 
-/// The phone remote in the CMS (Sunday › Screens › Remote), on this Mac:
-/// its taps arrive over the sync socket (CloudSync) and are done the way
-/// the Wi-Fi remote's are, through the Local API's bridge, and what's live
-/// goes back the same way for the phone to show.
+/// The phone remote (screens.hopejc.org/remote, and Sunday › Screens ›
+/// Remote in the CMS), on this Mac: its taps arrive over the sync socket
+/// (CloudSync) and are done the way the Wi-Fi remote's are, through the
+/// Local API's bridge, and what's live goes back the same way for the phone
+/// to show.
 ///
-/// Only the Mac that runs the service (Run on this Mac) follows the phone,
-/// and only while "Phone remote" is on in Settings › Integrations › Sync.
-/// Every other Mac stays quiet: it neither answers nor says what's live, so
-/// the hub only ever hears the one.
+/// Only while "Phone remote" is on in Settings › Integrations › Sync. A tap
+/// for this Mac (the phone picked it) is done here; an unmarked tap from an
+/// older page only on the Mac that runs the service. The Mac running the
+/// service always says what's live; another Mac only for the minute after
+/// the hub says a phone is watching it (PhoneRemote.sendsLive).
 @MainActor
 final class PhoneRemoteController {
     static let shared = PhoneRemoteController()
@@ -26,8 +28,15 @@ final class PhoneRemoteController {
         set { UserDefaults.standard.set(newValue, forKey: enabledKey) }
     }
 
-    /// This Mac is the one the phone drives.
+    /// This Mac takes unmarked taps: it runs the service.
     static var follows: Bool { enabled && ServiceStation.runsService }
+
+    /// Until when a phone is watching this Mac (`remote-watch`).
+    private var watchedUntil: Date?
+
+    private var sendsLive: Bool {
+        PhoneRemote.sendsLive(enabled: Self.enabled, runsService: ServiceStation.runsService, watchedUntil: watchedUntil)
+    }
 
     private weak var model: AppModel?
     private var bridge: AppAPIBridge?
@@ -55,10 +64,23 @@ final class PhoneRemoteController {
         Task { await tick() }
     }
 
+    /// The hub says a phone is watching this Mac: send what's live for that
+    /// long, at once.
+    func watch(seconds: Int) async {
+        guard Self.enabled else { return }
+        watchedUntil = Date().addingTimeInterval(TimeInterval(seconds))
+        lastShape = nil
+        await tick()
+    }
+
     // MARK: Taps
 
     func handle(_ request: PhoneRemote.Request) async {
-        guard Self.follows, let bridge else { return }
+        guard PhoneRemote.follows(request, enabled: Self.enabled, runsService: ServiceStation.runsService), let bridge else { return }
+        if request.to != nil, !ServiceStation.runsService {
+            // The phone is on this Mac: keep it told what's live here.
+            watchedUntil = max(watchedUntil ?? .distantPast, Date().addingTimeInterval(TimeInterval(PhoneRemote.watchLimitSeconds / 2)))
+        }
         var ok = true
         var message: String?
         switch request.command {
@@ -117,7 +139,7 @@ final class PhoneRemoteController {
     // MARK: What's live
 
     private func tick() async {
-        guard Self.follows, CloudSync.shared.status == .live, let bridge else {
+        guard sendsLive, CloudSync.shared.status == .live, let bridge else {
             lastShape = nil
             return
         }
@@ -130,6 +152,7 @@ final class PhoneRemoteController {
             slideId: live?.slideId, slideIndex: live?.slideIndex)
         payload.combos = (model?.actionCombos ?? []).prefix(PhoneRemote.comboLimit).map { PhoneRemote.Combo(id: $0.id, name: $0.name) }
         payload.deviceName = CloudSync.shared.deviceName ?? Host.current().localizedName
+        payload.runsService = ServiceStation.runsService
         let shape = ShowStatePayload.shape(of: payload)
         let now = Date()
         guard shape != lastShape || now.timeIntervalSince(lastSent) >= PhoneRemote.heartbeatSeconds else { return }

@@ -1,23 +1,53 @@
 import Foundation
 
-/// The phone remote in the CMS (Sunday › Screens › Remote) works from
-/// anywhere: it sends its taps to the hub, and the hub hands them to the
-/// Macs over the sync socket. Only the Mac that runs the service (Run on this
-/// Mac) follows them; it answers each one, and keeps the hub told what's
-/// live so the phone can show it. docs/cloud-sync.md has the messages.
+/// The phone remote (screens.hopejc.org/remote, and Sunday › Screens ›
+/// Remote in the CMS) works from anywhere: it sends its taps to the hub, and
+/// the hub hands them to the Macs over the sync socket. A tap for a Mac the
+/// phone picked comes to that Mac alone, marked with `to`, and it follows it;
+/// an unmarked tap (from an older page) is followed only by the Mac that runs
+/// the service (Run on this Mac). The Mac that follows answers each one. The
+/// Mac running the service keeps the hub told what's live; any other Mac does
+/// for a minute when the hub asks (`remote-watch`), while a phone watches it.
+/// docs/cloud-sync.md has the messages.
 public enum PhoneRemote {
     /// One tap from the phone, as the hub sends it:
-    /// `{"t":"remote","id":…,"cmd":…,"args":{…}}`.
+    /// `{"t":"remote","id":…,"cmd":…,"args":{…},"to":<device id>?}`.
     public struct Request: Equatable, Sendable {
         public var id: String
         /// What to do, or why it can't be done (`ok: false` with that text).
         public var command: Result<Command, Failure>
+        /// The Mac the phone picked (this one: the hub sends a marked tap to
+        /// that Mac only). Nil from an older page, which meant "the Mac
+        /// running the service".
+        public var to: String?
 
-        public init(id: String, command: Result<Command, Failure>) {
+        public init(id: String, command: Result<Command, Failure>, to: String? = nil) {
             self.id = id
             self.command = command
+            self.to = to
         }
     }
+
+    /// Whether this Mac does a tap: the phone picked it, or the tap is
+    /// unmarked and this Mac runs the service. Never with the phone remote
+    /// turned off here.
+    public static func follows(_ request: Request, enabled: Bool, runsService: Bool) -> Bool {
+        guard enabled else { return false }
+        return request.to != nil || runsService
+    }
+
+    /// Whether this Mac tells the hub what's live: always when it runs the
+    /// service, otherwise only while a phone watches it.
+    public static func sendsLive(enabled: Bool, runsService: Bool, watchedUntil: Date?, now: Date = Date()) -> Bool {
+        guard enabled else { return false }
+        if runsService { return true }
+        guard let watchedUntil else { return false }
+        return now < watchedUntil
+    }
+
+    /// The longest a `remote-watch` asks for; the hub asks again while a
+    /// phone keeps watching.
+    public static let watchLimitSeconds = 120
 
     public struct Failure: Error, Equatable, Sendable {
         public var message: String
@@ -62,7 +92,16 @@ public enum PhoneRemote {
     public static func request(_ object: [String: Any]) -> Request? {
         guard object["t"] as? String == "remote", let id = object["id"] as? String, !id.isEmpty, id.count <= 100 else { return nil }
         let args = object["args"] as? [String: Any] ?? [:]
-        return Request(id: id, command: command(object["cmd"] as? String ?? "", args: args))
+        let to = (object["to"] as? String).flatMap { $0.isEmpty || $0.count > 100 ? nil : $0 }
+        return Request(id: id, command: command(object["cmd"] as? String ?? "", args: args), to: to)
+    }
+
+    /// The hub's ask that this Mac send what's live for a while:
+    /// `{"t":"remote-watch","seconds":60}`, held to 1…watchLimitSeconds.
+    public static func watchSeconds(_ object: [String: Any]) -> Int? {
+        guard object["t"] as? String == "remote-watch" else { return nil }
+        let asked = (object["seconds"] as? NSNumber).flatMap { CFGetTypeID($0) == CFBooleanGetTypeID() ? nil : $0.intValue } ?? 60
+        return min(max(asked, 1), watchLimitSeconds)
     }
 
     static func command(_ name: String, args: [String: Any]) -> Result<Command, Failure> {

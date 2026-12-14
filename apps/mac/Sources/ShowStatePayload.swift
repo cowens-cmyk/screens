@@ -32,6 +32,9 @@ struct ShowStatePayload: Encodable {
     var ids: PhoneRemote.LiveIDs?
     var combos: [PhoneRemote.Combo]?
     var deviceName: String?
+    /// Whether this Mac runs the service (Run on this Mac): the hub keeps
+    /// only that Mac's state as "the" live state for older pages.
+    var runsService: Bool?
 
     @MainActor
     static func make(bridge: AppAPIBridge, model: AppModel?) -> ShowStatePayload {
