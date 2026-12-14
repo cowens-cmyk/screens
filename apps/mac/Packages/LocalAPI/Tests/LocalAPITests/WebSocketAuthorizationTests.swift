@@ -50,6 +50,30 @@ struct WebSocketAuthorizationTests {
         #expect(await output.next() == nil)
     }
 
+    @Test func viewConnectionGetsOnlyTheLightingTopicItAskedFor() async throws {
+        let tokens = store()
+        let token = tokens.create(name: "Prism", scope: .view).token
+        let events = APIEventBus()
+        let handler = APIWebSocketHandler(router: APIRouter(routes: []),
+                                         events: events, token: token, tokens: tokens)
+        let (input, continuation) = AsyncStream<WSMessage>.makeStream()
+        defer { continuation.finish() }
+        var output = try await handler.makeMessages(for: input).makeAsyncIterator()
+        #expect(await output.next() != nil)
+        continuation.yield(.text(#"{"type":"subscribe","topics":["lighting"]}"#))
+        guard case .text(let ack) = await output.next() else { Issue.record("No ack"); return }
+        #expect(ack.contains(#""topics":["lighting"]"#))
+        await events.publish(APIEvent(topic: .show, payload: Data("{}".utf8)))
+        let body = #"{"positions":[{"itemId":"i","itemName":"Song","mediaId":"m","position":"song1"}],"serviceId":"s","serviceName":"Sunday"}"#
+        await events.publish(APIEvent(topic: .lighting, payload: Data(body.utf8)))
+        guard case .text(let frame) = await output.next() else { Issue.record("No event"); return }
+        let event = try #require(JSONSerialization.jsonObject(with: Data(frame.utf8)) as? [String: Any])
+        #expect(event["type"] as? String == "event")
+        #expect(event["topic"] as? String == "lighting")
+        let data = try #require(event["data"] as? [String: Any])
+        #expect(data["serviceId"] as? String == "s")
+    }
+
     @Test func viewConnectionCannotRunControlCommands() async throws {
         let tokens = store()
         let token = tokens.create(name: "Display", scope: .view).token

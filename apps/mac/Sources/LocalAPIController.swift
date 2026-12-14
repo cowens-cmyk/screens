@@ -124,6 +124,12 @@ final class LocalAPIController {
 
     private var generation = 0
 
+    /// Each topic's last send, so a topic's events go out in the order they happened.
+    @ObservationIgnored private var publishTail: [APITopic: Task<Void, Never>] = [:]
+    @ObservationIgnored private var lightingSent: Data?
+    @ObservationIgnored private var lightingOwed = false
+    @ObservationIgnored private var lightingTask: Task<Void, Never>?
+
     private var cachedDefaultKeySecret: String?
     private var defaultKeyTask: Task<Void, Never>?
 
@@ -283,6 +289,11 @@ final class LocalAPIController {
         server = nil
         running = false
         generation += 1
+        publishTail = [:]
+        lightingTask?.cancel()
+        lightingTask = nil
+        lightingOwed = false
+        lightingSent = nil
     }
 
     private func restart() {
@@ -297,6 +308,7 @@ final class LocalAPIController {
         observe(.outputs) { bridge in try? Self.encode(bridge.outputsStatus()) }
         observe(.library) { bridge in try? Self.encode(bridge.librarySummary()) }
         observe(.scheduler) { bridge in try? Self.encode(bridge.schedulerStatus()) }
+        observeLighting()
     }
 
     private static func encode(_ value: some Encodable) throws -> Data {
@@ -306,23 +318,80 @@ final class LocalAPIController {
         return try encoder.encode(value)
     }
 
+    /// Watches what `snapshot` reads and pushes a fresh one on each change.
+    /// It re-arms from the same read it sends, before the send: re-arming
+    /// after the send left a gap, and a slide fired inside it went unheard
+    /// until the next change, so Prism could sit on the slide before.
+    @discardableResult
     private func observe(
         _ topic: APITopic, snapshot: @escaping @MainActor (AppAPIBridge) -> Data?
-    ) {
-        guard running else { return }
+    ) -> Data? {
+        guard running else { return nil }
         let armedGeneration = generation
-        withObservationTracking { [bridge] in
-            _ = snapshot(bridge)
+        return withObservationTracking { [bridge] in
+            snapshot(bridge)
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
-                guard let self, self.running, self.generation == armedGeneration,
-                      let server = self.server
-                else { return }
-                if let payload = snapshot(self.bridge) {
-                    await server.events.publish(APIEvent(topic: topic, payload: payload))
+                guard let self, self.running, self.generation == armedGeneration else { return }
+                if let payload = self.observe(topic, snapshot: snapshot) {
+                    self.publish(topic, payload)
                 }
-                self.observe(topic, snapshot: snapshot)
             }
+        }
+    }
+
+    private func publish(_ topic: APITopic, _ payload: Data) {
+        guard let server else { return }
+        let previous = publishTail[topic]
+        publishTail[topic] = Task {
+            await previous?.value
+            await server.events.publish(APIEvent(topic: topic, payload: payload))
+        }
+    }
+
+    // MARK: Lighting
+
+    /// The lighting topic: GET /v1/lighting/backgrounds, pushed when its
+    /// answer changes, so Prism re-reads a song's colours the moment its
+    /// background is swapped instead of on its next poll. The answer reads
+    /// decks that may not be open yet, so it can't be watched directly;
+    /// instead every library write (listVersion, already folded to four a
+    /// second), a plan opened, or a running version picked asks for a
+    /// fresh answer, and only one that differs from the last is sent.
+    private func observeLighting() {
+        guard running else { return }
+        let armedGeneration = generation
+        withObservationTracking { [appModel] in
+            _ = appModel.currentServiceID
+            _ = appModel.listVersion
+            _ = appModel.rememberedVersionName
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, self.running, self.generation == armedGeneration else { return }
+                self.observeLighting()
+                self.lightingOwed = true
+                self.sendLightingIfChanged(generation: armedGeneration)
+            }
+        }
+    }
+
+    private func sendLightingIfChanged(generation armed: Int) {
+        guard lightingTask == nil else { return }
+        lightingTask = Task { @MainActor [weak self] in
+            while let self, self.lightingOwed {
+                // A burst (a plan sync, an import) folds into one answer.
+                try? await Task.sleep(for: .milliseconds(150))
+                guard self.running, self.generation == armed else { return }
+                self.lightingOwed = false
+                let answer = await self.bridge.lightingBackgrounds()
+                guard self.running, self.generation == armed else { return }
+                if let data = try? Self.encode(answer), data != self.lightingSent {
+                    self.lightingSent = data
+                    self.publish(.lighting, data)
+                }
+            }
+            guard let self, self.generation == armed else { return }
+            self.lightingTask = nil
         }
     }
 }

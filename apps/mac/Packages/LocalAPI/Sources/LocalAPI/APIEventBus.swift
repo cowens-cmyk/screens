@@ -7,6 +7,8 @@ public enum APITopic: String, Codable, CaseIterable, Sendable {
     case outputs
     case library
     case scheduler
+    /// GET /v1/lighting/backgrounds, pushed when it changes, for Prism.
+    case lighting
 }
 
 public struct APIEvent: Sendable {
