@@ -320,12 +320,15 @@ public enum AsyncAPIDocument {
         .outputs: ("OutputsStatus", false),
         .library: ("LibrarySummary", false),
         .scheduler: ("SchedulerStatus", false),
+        .lighting: ("LightingBackgrounds", false),
     ]
 
     static func topicDescription(_ topic: APITopic) -> String {
         switch topic {
         case .show:
             return "Snapshot pushed when the live show changes: the live slide (with step counters — stepIndex = click groups consumed so far, stepCount = click groups on the slide; both absent when the slide has no animation steps), next-slide text, media layers, overlays. Same shape as GET /v1/status. POST /v1/show/advance consumes one click group per call and pushes a new snapshot; past the last click one more call plays the exit group (the cue stays live, stepIndex reaches stepCount), and the call after that moves slides."
+        case .lighting:
+            return "Pushed when GET /v1/lighting/backgrounds would answer differently: another plan opened, an item added, moved or removed, or an item's first background changed (an edit on this Mac, another Mac's edit or a Shepherd sync). Same shape as that route. Only real changes are pushed, a burst of edits folds into one push, and nothing is sent on subscribe: GET the route once when the socket (re)connects."
         default:
             return "Snapshot pushed when \(topic.rawValue) state changes; same shape as its REST endpoint."
         }
