@@ -314,7 +314,7 @@ enum SettingsIndex {
             id: "avInputs.cameras", category: .media,
             title: "Video inputs",
             caption: "Added inputs run warm from launch and appear in Live Input pickers.",
-            keywords: "camera capture device uvc continuity blackmagic live input video ndi web page decklink"),
+            keywords: "camera capture device uvc continuity blackmagic live input video ndi web page decklink network ip ptz ptzoptics rtsp preset"),
         SettingsEntry(
             id: "avInputs.audio", category: .media,
             title: "Audio inputs",

@@ -1,4 +1,5 @@
 import AVFoundation
+import CameraKit
 import Foundation
 import MediaEngine
 import NDIKit
@@ -142,6 +143,8 @@ final class ServiceControls {
         var isLive = false
         var step: Int?
         var isNext = false
+        /// Clicked, and waiting for its camera to reach its preset.
+        var isMovingCamera = false
     }
 
     /// Each tile reads its own mark here rather than liveContextID,
@@ -171,6 +174,9 @@ final class ServiceControls {
         }
         if let next = nextPlace {
             marks[TileKey(contextID: next.contextID, occurrence: next.occurrence), default: TileMark()].isNext = true
+        }
+        if let wait = cameraWait, let contextID = wait.contextID, let occurrence = wait.occurrence {
+            marks[TileKey(contextID: contextID, occurrence: occurrence), default: TileMark()].isMovingCamera = true
         }
         tileMarks.set(marks)
     }
@@ -209,18 +215,32 @@ final class ServiceControls {
     }
 
     /// `autoAdvanced` marks a fire made by a slide's own timing rather than
-    /// by anyone: see land().
+    /// by anyone: see land(). `cameraReady` marks a camera slide whose camera
+    /// has been sent to its preset already.
     func fire(
         slide incoming: Slide, in presentation: Presentation, arrangementId: String? = nil,
-        contextID: String? = nil, occurrence: Int? = nil, autoAdvanced: Bool = false
+        contextID: String? = nil, occurrence: Int? = nil, autoAdvanced: Bool = false,
+        cameraReady: Bool = false
     ) {
+        // Somebody clicked a camera slide and its camera is on the way: a
+        // slideshow's own timing doesn't take its place.
+        if autoAdvanced, !cameraReady, cameraWait != nil { return }
         // The Transition plays its video once, in front, on every screen,
         // and walks on into the message at its end, however its video was
         // dropped on (TransitionPlayback).
         let slide = isTransition(presentationID: presentation.id, contextID: contextID)
             ? transitionSlide(incoming, in: presentation) : incoming
 
+        let place = CameraWait(
+            slideID: slide.id, presentationID: presentation.id, contextID: contextID, occurrence: occurrence)
+        // Clicked again while its camera moves: show it now, as it is.
+        let showsNow = cameraReady || cameraWait == place
         settlePending()
+        if !showsNow, moveCameras(for: slide, at: place, then: { [weak self] in
+            self?.fire(
+                slide: slide, in: presentation, arrangementId: arrangementId, contextID: contextID,
+                occurrence: occurrence, autoAdvanced: autoAdvanced, cameraReady: true)
+        }) { return }
         let handoff = state.handoff(to: slide, incomingOverrides: [])
         if handoff.wait > 0 {
             state.dismissLooks(handoff.leaving, atHostTime: CACurrentMediaTime())
@@ -234,7 +254,7 @@ final class ServiceControls {
                 defer { self.nextFireArrivesSettled = false }
                 self.fire(
                     slide: slide, in: presentation, arrangementId: arrangementId, contextID: contextID,
-                    occurrence: occurrence, autoAdvanced: autoAdvanced)
+                    occurrence: occurrence, autoAdvanced: autoAdvanced, cameraReady: true)
             }
             return
         }
@@ -408,6 +428,57 @@ final class ServiceControls {
     private func settlePending() {
         pendingHandoff?.cancel()
         pendingHandoff = nil
+        if cameraWait != nil {
+            cameraWait = nil
+            syncTileMarks()
+        }
+    }
+
+    /// A camera slide that was clicked and waits for its camera.
+    private struct CameraWait: Equatable {
+        var slideID: String
+        var presentationID: String
+        var contextID: String?
+        var occurrence: Int?
+    }
+    private var cameraWait: CameraWait?
+
+    /// How long a camera's picture runs behind the camera itself: the last
+    /// of the move is still on its way when the camera says it's there.
+    private static let cameraPictureLag: Double = 0.2
+
+    /// Sends the slide's cameras to their presets, then runs `land`. What's
+    /// on the screens stays up meanwhile, so nobody sees the camera swing
+    /// around; a camera that doesn't answer isn't waited for. False when the
+    /// slide moves no camera. Firing anything else, or clearing, drops it.
+    private func moveCameras(for slide: Slide, at place: CameraWait, then land: @escaping @MainActor () -> Void) -> Bool {
+        let moves = CameraSlides.moves(on: slide).compactMap { shot -> (name: String, host: String, preset: Int)? in
+            guard let preset = shot.preset, let host = VideoInputInventory.shared.networkHost(id: shot.inputID)
+            else { return nil }
+            return (VideoInputInventory.shared.entry(id: shot.inputID)?.name ?? host, host, preset)
+        }
+        guard !moves.isEmpty else { return false }
+        cameraWait = place
+        syncTileMarks()
+        let settled = nextFireArrivesSettled
+        pendingHandoff = Task { @MainActor [weak self] in
+            await withTaskGroup(of: String.self) { group in
+                for move in moves {
+                    group.addTask {
+                        let outcome = await CameraPreset.go(to: move.preset, host: move.host)
+                        return "\(move.name) to preset \(move.preset): \(outcome)"
+                    }
+                }
+                for await line in group { DiagnosticsStore.shared.note("camera.preset", detail: line) }
+            }
+            try? await Task.sleep(for: .seconds(Self.cameraPictureLag))
+            guard let self, !Task.isCancelled else { return }
+            self.pendingHandoff = nil
+            self.nextFireArrivesSettled = settled
+            defer { self.nextFireArrivesSettled = false }
+            land()
+        }
+        return true
     }
 
     var slideAnimationStep: (consumed: Int, total: Int)? { state.slideAnimationStep }

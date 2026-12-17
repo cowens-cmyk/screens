@@ -1,4 +1,5 @@
 import AVFoundation
+import CameraKit
 import MediaEngine
 import AudioEngine
 import NDIKit
@@ -322,6 +323,11 @@ private struct VideoInputsSection: View {
                     }
                 }
                 Divider()
+                Button("Network Camera\u{2026}") {
+                    if let camera = NetworkCameraPrompt.ask() {
+                        inventory.createNetworkCamera(name: camera.name, address: camera.address)
+                    }
+                }
                 Button("NDI Source by Name\u{2026}") { addingNDI = true }
                 Button("Web Page\u{2026}") { addingWeb = true }
                 Menu("DeckLink Input\u{2026}") {
@@ -389,6 +395,10 @@ private struct VideoInputsSection: View {
 private enum VideoInputWords {
     static func device(_ entry: VideoInputInventory.Entry) -> String {
         guard let sourceId = entry.sourceId, !sourceId.isEmpty, let kind = entry.kind else { return "No device" }
+        if kind == .network {
+            guard let state = VideoInputInventory.shared.networkStates[entry.id] else { return "Network \u{B7} \(sourceId)" }
+            return "Network \u{B7} \(sourceId) \u{B7} \(networkStatus(state))"
+        }
         if kind == .ndi { return "NDI \u{B7} \(sourceId)" }
         if kind == .web { return "Web \u{B7} \(WebInputURL.normalized(sourceId)?.host() ?? sourceId)" }
         if kind == .decklink {
@@ -404,7 +414,19 @@ private enum VideoInputWords {
         case .ndi: return "network"
         case .web: return "globe"
         case .decklink: return "rectangle.connected.to.line.below"
+        case .network: return "web.camera"
         case .camera, nil: return "video"
+        }
+    }
+
+    static func networkStatus(_ state: NetworkCameraSource.State?) -> String {
+        switch state {
+        case .receiving(let width, let height): "Connected, \(width)\u{D7}\(height)"
+        case .connecting: "Connecting\u{2026}"
+        case .offline: "Not answering; trying again"
+        case .needsPassword: "The camera asks for a password to share its picture. Turn that off in the camera's own settings."
+        case .unsupported(let codec): "Sends \(codec) video. Set the camera to H.264."
+        case nil: "Not running"
         }
     }
 
@@ -475,13 +497,25 @@ private struct VideoInputDetail: View {
                                 guard entry.kind != .decklink || entry.sourceId != port else { return }
                                 inventory.assignDevice(id: id, kind: .decklink, sourceId: port)
                             }
-                            else if tag.hasPrefix("web:") { return }
+                            else if tag.hasPrefix("web:") || tag.hasPrefix("network:") { return }
+                            else if tag == "network-new" {
+                                if let camera = NetworkCameraPrompt.ask(name: entry.name) {
+                                    inventory.assignDevice(id: id, kind: .network, sourceId: camera.address.text)
+                                    inventory.rename(id: id, to: camera.name)
+                                }
+                            }
                             else { inventory.assignDevice(id: id, kind: .camera, sourceId: tag) }
                         })
                     ) {
                         Text("No device").tag("")
                         Section("Cameras") {
                             ForEach(VideoInputWords.allCameras, id: \.uniqueID) { Text($0.localizedName).tag($0.uniqueID) }
+                        }
+                        Section("Network Cameras") {
+                            if let sourceId = entry.sourceId, entry.kind == .network {
+                                Text("Network \u{B7} \(sourceId)").tag("network:\(sourceId)")
+                            }
+                            Text("Network Camera\u{2026}").tag("network-new")
                         }
                         Section("NDI Sources") {
                             ForEach(discoveredNDI, id: \.self) { Text($0).tag("ndi:\($0)") }
@@ -503,6 +537,18 @@ private struct VideoInputDetail: View {
                                 Text("\(decklink.port(id: sourceId)?.name ?? "DeckLink port \(sourceId)") (not available)")
                                     .tag("decklink:\(sourceId)")
                             }
+                        }
+                    }
+                    if entry.kind == .network {
+                        NetworkAddressField(address: entry.sourceId ?? "") {
+                            // Picking another device takes focus from the field too.
+                            guard inventory.entry(id: id)?.kind == .network else { return }
+                            inventory.assignDevice(id: id, kind: .network, sourceId: $0)
+                        }
+                        LabeledContent("Status") {
+                            let state = inventory.networkStates[id]
+                            Text(VideoInputWords.networkStatus(state))
+                                .foregroundStyle(state?.isReceiving == true ? Color.green : Color.secondary)
                         }
                     }
                     if entry.kind == .decklink {
@@ -593,6 +639,9 @@ private struct VideoInputDetail: View {
                     if entry.kind == .decklink {
                         Text("A DeckLink input captures one port of the card and follows the incoming format automatically (an Apple TV or other HDMI source needs an HDMI\u{2192}SDI converter on SDI-only cards). Only ports mapped as inputs in Desktop Video Setup can capture; a port that is driving a DeckLink screen output can't.")
                     }
+                    if entry.kind == .network {
+                        Text("A network camera sends its picture over the building's network, with no cable to this Mac: a PTZOptics camera needs only its address. Put it on the screens with a camera slide (+ \u{203A} Camera), which can move the camera to one of its presets first. Sound doesn't come with it.")
+                    }
                     if entry.kind == .web {
                         Text("A web page input records its Web Input window with Screen Recording, so keep that window open on a display (it can sit behind other windows) and use it to click play, scroll or sign in. Page audio plays from this Mac's sound output. For a full-frame video, use the player's embed address (youtube.com/embed/\u{2026}).")
                     }
@@ -656,6 +705,7 @@ private struct VideoInputDetail: View {
         case .ndi: return "ndi:\(sourceId)"
         case .web: return "web:\(sourceId)"
         case .decklink: return "decklink:\(sourceId)"
+        case .network: return "network:\(sourceId)"
         case .camera: return sourceId
         }
     }
@@ -668,6 +718,30 @@ private struct VideoInputDetail: View {
               let url = WebInputURL.normalized(webURL), url.absoluteString != entry.sourceId
         else { return }
         inventory.assignDevice(id: id, kind: .web, sourceId: url.absoluteString)
+    }
+}
+
+/// A network camera's address: kept on Return and on leaving the field,
+/// when it is one and has changed.
+private struct NetworkAddressField: View {
+    let address: String
+    let commit: (String) -> Void
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("Address", text: $text, prompt: Text("10.1.2.40"))
+            .focused($focused)
+            .onSubmit(save)
+            .onChange(of: focused) { _, focused in if !focused { save() } }
+            .onDisappear(perform: save)
+            .onAppear { text = address }
+            .onChange(of: address) { _, address in text = address }
+    }
+
+    private func save() {
+        guard !text.isEmpty, let typed = CameraAddress(text)?.text else { return text = address }
+        if typed != address { commit(typed) }
     }
 }
 

@@ -72,6 +72,12 @@ struct NewSlideSheet: View {
                 ) {
                     exploring = true
                 }
+                door(
+                    title: "Camera", detail: "A live camera, moved to a preset first if you like.",
+                    systemImage: "web.camera"
+                ) {
+                    if let camera = CameraSlidePrompt.choose() { create(camera) }
+                }
                 if ChurchBrowserWindow.isOn {
                     door(
                         title: "Browser", detail: "A website you drive in its own window.",

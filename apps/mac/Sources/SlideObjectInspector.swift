@@ -2109,6 +2109,20 @@ struct SlideObjectInspector: View {
         current(object).fill?.fillKind == .media
     }
 
+    private func cameraPresetField(_ object: SlideObject) -> some View {
+        LabeledContent("Go to Preset") {
+            TextField("", value: Binding(
+                get: { current(object).fill?.cameraPreset },
+                set: { preset in
+                    commit(object) { $0.fill?.cameraPreset = preset.map { min(max($0, 0), 254) } }
+                }), format: .number, prompt: Text("None"))
+                .multilineTextAlignment(.trailing)
+                .frame(width: 60)
+        }
+        .help("The camera moves to this preset before the slide goes up. Empty shows it where it is.")
+    }
+
+    @ViewBuilder
     private func fillSection(_ object: SlideObject) -> some View {
         InspectorSection(fillIsMediaKind(object) ? "Media" : "Fill") {
             InspectorPicker("Fill", selection: fillKindBinding(object)) {
@@ -2164,6 +2178,10 @@ struct SlideObjectInspector: View {
                             }
                         }
                     }
+                }
+                if let inputID = current(object).fill?.liveInputId,
+                   VideoInputInventory.shared.networkHost(id: inputID) != nil {
+                    cameraPresetField(object)
                 }
                 if fillIsLibrary(object) {
                     LabeledContent("Item") {

@@ -172,6 +172,9 @@
         },
         "browserURL": {
           "type": "string"
+        },
+        "cameraPreset": {
+          "type": "integer"
         }
       },
       "required": [
@@ -2726,7 +2729,8 @@
         "camera",
         "ndi",
         "web",
-        "decklink"
+        "decklink",
+        "network"
       ]
     },
     "SlideActionKind": {
