@@ -27,10 +27,14 @@ final class StageRenderRun: XCTestCase {
         try rep.representation(using: .png, properties: [:])!.write(to: url)
     }
 
-    /// The song's slides in the order its default arrangement plays them,
-    /// each part once.
+    /// The song's slides in the order its Shepherd arrangement (the one the
+    /// plan plays), else its default one, plays them, each part once.
     static func slides(_ p: Presentation) -> [Slide] {
-        guard let arrangement = p.arrangements?.first(where: { $0.id == p.defaultArrangementId }) ?? p.arrangements?.first
+        let tracked = p.shepherdArrangementId.flatMap { id in
+            p.arrangements?.first { $0.id == id || $0.id == "shepherd-" + id }
+        }
+        guard let arrangement = tracked
+            ?? p.arrangements?.first(where: { $0.id == p.defaultArrangementId }) ?? p.arrangements?.first
         else { return p.slides }
         var seen = Set<String>()
         var out: [Slide] = []

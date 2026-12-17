@@ -154,9 +154,13 @@ public enum ShepherdChordMatch {
     /// its Shepherd song): section by section, the song's words matched to
     /// the chart's in order, whatever lines they are broken into, and each
     /// chart chord moved onto its word.
-    public static func matching(_ original: Presentation, to chart: Presentation) -> Result {
-        let (spaced, spacedLines) = tidyingSpaces(original)
-        let (song, joinedWords) = joiningSplitWords(spaced, as: chart)
+    /// `keepingWords`: only chords change, not a letter or a space: a word
+    /// the song shows split in two stays split, "2 bars" stays written.
+    public static func matching(
+        _ original: Presentation, to chart: Presentation, keepingWords: Bool = false
+    ) -> Result {
+        let (spaced, spacedLines) = keepingWords ? (original, 0) : tidyingSpaces(original)
+        let (song, joinedWords) = keepingWords ? (spaced, []) : joiningSplitWords(spaced, as: chart)
         let chartSections: [(name: String, words: [Word], refs: [ChordEdits.LineRef])] =
             sectionLines(chart).map { (name: $0.name, words: words(of: $0.refs), refs: $0.refs) }
         var result = song
@@ -273,7 +277,9 @@ public enum ShepherdChordMatch {
         var wantedAll: [String: [ChordPlacement]] = [:]
         var matchedLines = Set<String>()
         let parts = chartSections.filter { !$0.words.isEmpty }
-        for section in sectionLines(song) {
+        for whole in sectionLines(song) {
+            // "let ring" and "2 bars" are for the band, not words to line up.
+            let section = (name: whole.name, refs: whole.refs.filter { !isBarCount($0.text) })
             let mine = words(of: section.refs)
             guard !mine.isEmpty else { continue }
             // First the chart's part of the same name, else any part.
@@ -352,7 +358,7 @@ public enum ShepherdChordMatch {
             }
         }
         // Parts with chords and no words take the chart's chord rows.
-        let chordOnly = matchingChordOnlySlides(result, to: chart, partOf: partOf)
+        let chordOnly = matchingChordOnlySlides(result, to: chart, partOf: partOf, keepingWords: keepingWords)
         result = chordOnly.presentation
         examples += chordOnly.examples.prefix(max(0, 8 - examples.count))
         // Hand-set chords on the lines the chart now decides go: kept, they
@@ -370,6 +376,177 @@ public enum ShepherdChordMatch {
             presentation: result, changedLines: changed, matchedLines: matched, unmatchedLines: unmatched,
             unmatchedWords: unmatchedWords, droppedHandEdits: dropped, examples: examples,
             joinedWords: joinedWords, chordOnlySlides: chordOnly.changed, spacedLines: spacedLines)
+    }
+
+    // MARK: Following the chart
+
+    /// `song` with its chords back on its chart's words, as Screens does on
+    /// its own after a song is edited and on every Shepherd check: words cut
+    /// from one slide and pasted on another, or typed over, leave their
+    /// chords behind, and an edited song no longer takes the chart whole.
+    /// Only chords change, never its words or slides. Kept as they are: a
+    /// line whose chords were set by hand, a line that already reads as the
+    /// chart does, and a song still as Shepherd imported it (that one takes
+    /// its chart's changes whole). Nil when there is nothing to put back.
+    public static func following(_ song: Presentation, chart: Presentation) -> Presentation? {
+        if let imported = song.shepherdImportHash, imported == ShepherdSongImport.fingerprint(song) { return nil }
+        // Chords written as letters in another key aren't the song's.
+        if let mine = song.musicKey, let theirs = chart.musicKey, mine != theirs, !numbered(chart) { return nil }
+        var next = matching(song, to: chart, keepingWords: true).presentation
+        next = keeping(linesReadingAs(chart, in: song), of: song, in: next)
+        next.chordEdits = song.chordEdits
+        next = ChordEdits.applying(next)
+        return next.slides == song.slides ? nil : next
+    }
+
+    /// Every chord a number ("6m7", "4/6"), the same in any key.
+    private static func numbered(_ song: Presentation) -> Bool {
+        song.slides.allSatisfy { slide in
+            slide.objects.allSatisfy { object in
+                (object.chords ?? []).allSatisfy { !($0.symbol.first { $0.isLetter || $0.isNumber }?.isLetter ?? false) }
+            }
+        }
+    }
+
+    private static func lineID(_ ref: ChordEdits.LineRef) -> String { "\(ref.slideID)|\(ref.objectID)|\(ref.line)" }
+
+    /// `next` with `lines` as `song` has them. A chord one of them ends on
+    /// that the next line was given too (the chart has it between them) is
+    /// shown once.
+    private static func keeping(_ lines: Set<String>, of song: Presentation, in next: Presentation) -> Presentation {
+        var result = next
+        let refs = ChordEdits.lines(of: song)
+        for ref in refs where lines.contains(lineID(ref)) {
+            let own = ChordEdits.chords(at: ref, in: song)
+            if own != ChordEdits.chords(at: ref, in: result) { result = ChordEdits.settingChords(own, at: ref, in: result) }
+        }
+        for (ref, after) in zip(refs, refs.dropFirst())
+        where ref.section == after.section && lines.contains(lineID(ref)) && !lines.contains(lineID(after)) {
+            let ending = Spelled(ref, in: song).ending
+            let given = ChordEdits.chords(at: after, in: result)
+            guard !ending.isEmpty, Spelled(after, in: song).leading != ending,
+                  Array(Spelled(after, in: result).leading.prefix(ending.count)) == ending else { continue }
+            result = ChordEdits.settingChords(Array(given.dropFirst(ending.count)), at: after, in: result)
+        }
+        return result
+    }
+
+    /// A line as its letters, whatever its spaces, hyphens and capitals, and
+    /// each chord by how many of them come before it.
+    private struct Spelled {
+        var letters: [Character] = []
+        /// Letter counts where a word starts.
+        var starts = Set<Int>()
+        var chords: [Int: [String]] = [:]
+
+        init(_ ref: ChordEdits.LineRef, in song: Presentation) {
+            var before = [0]
+            var inWord = false
+            for c in ref.text {
+                if c.isLetter || c.isNumber {
+                    if !inWord { starts.insert(letters.count) }
+                    inWord = true
+                    letters += Array(String(c).lowercased())
+                } else if !c.unicodeScalars.allSatisfy({ apostrophes.contains($0) }) {
+                    inWord = false
+                }
+                before.append(letters.count)
+            }
+            for chord in ChordEdits.chords(at: ref, in: song) {
+                chords[before[min(max(0, chord.column), before.count - 1)], default: []].append(chord.symbol)
+            }
+        }
+
+        var leading: [String] { chords[0] ?? [] }
+        var ending: [String] { letters.isEmpty ? [] : chords[letters.count] ?? [] }
+    }
+
+    /// The song's lines whose chords already are the chart's for those
+    /// words, however either breaks its lines: the same words in the part of
+    /// the same name, or in any part when that one doesn't have them.
+    private static func linesReadingAs(_ chart: Presentation, in song: Presentation) -> Set<String> {
+        /// A part of the chart run together.
+        struct Run {
+            var letters: [Character] = []
+            var starts = Set<Int>()
+            /// Chords within a line, and those before its first word.
+            var chords: [Int: [String]] = [:]
+            /// Chords after a line's last word.
+            var endings: [Int: [String]] = [:]
+            var breaks = Set<Int>()
+        }
+        let parts: [(name: String, run: Run)] = sectionLines(chart).map { section in
+            var run = Run()
+            for ref in section.refs {
+                let line = Spelled(ref, in: chart)
+                guard !line.letters.isEmpty else { continue }
+                let base = run.letters.count
+                run.letters += line.letters
+                run.starts.formUnion(line.starts.map { $0 + base })
+                for (at, symbols) in line.chords where at < line.letters.count { run.chords[base + at] = symbols }
+                if !line.ending.isEmpty { run.endings[run.letters.count] = line.ending }
+                run.breaks.insert(run.letters.count)
+            }
+            run.starts.insert(run.letters.count)
+            return (normalized(section.name), run)
+        }
+        func places(_ letters: [Character], in run: Run) -> [Int] {
+            guard letters.count <= run.letters.count else { return [] }
+            return run.starts.sorted().filter { at in
+                at + letters.count <= run.letters.count && run.starts.contains(at + letters.count)
+                    && run.letters[at ..< at + letters.count].elementsEqual(letters)
+            }
+        }
+        /// The words at `at`, with the line before's last chords and the
+        /// line after's first.
+        func reads(_ line: Spelled, at: Int, in run: Run, before: [String], after: [String]) -> Bool {
+            let count = line.letters.count
+            for i in 1 ..< max(count, 2) where i < count {
+                guard (line.chords[i] ?? []) == (run.endings[at + i] ?? []) + (run.chords[at + i] ?? []) else { return false }
+            }
+            let leading = run.chords[at] ?? [], all = (run.endings[at] ?? []) + leading
+            guard line.leading == leading || line.leading == all || before + line.leading == all else { return false }
+            let end = at + count
+            let own = run.endings[end] ?? [], here = own + (run.chords[end] ?? [])
+            return line.ending == own || line.ending + after == here
+        }
+
+        var out = Set<String>()
+        for section in sectionLines(song) {
+            let lines = section.refs.map { Spelled($0, in: song) }
+            let named = parts.filter { $0.name == normalized(section.name) }.map(\.run)
+            for (i, line) in lines.enumerated() where !line.letters.isEmpty {
+                let before = i > 0 ? lines[i - 1].ending : []
+                let after = i + 1 < lines.count ? lines[i + 1].leading : []
+                let same = lines.indices.filter { lines[$0].letters == line.letters }
+                let inNamed = named.flatMap { run in places(line.letters, in: run).map { (run, $0) } }
+                let right: Bool
+                if !inNamed.isEmpty {
+                    if inNamed.count == same.count, let nth = same.firstIndex(of: i) {
+                        right = reads(line, at: inNamed[nth].1, in: inNamed[nth].0, before: before, after: after)
+                    } else if line.chords.isEmpty {
+                        // No chords: right only if the chart never has any there.
+                        right = inNamed.allSatisfy { reads(line, at: $0.1, in: $0.0, before: before, after: after) }
+                    } else {
+                        right = inNamed.contains { reads(line, at: $0.1, in: $0.0, before: before, after: after) }
+                    }
+                } else {
+                    right = !line.chords.isEmpty && parts.contains { part in
+                        places(line.letters, in: part.run).contains {
+                            reads(line, at: $0, in: part.run, before: before, after: after)
+                        }
+                    }
+                }
+                guard right else { continue }
+                // Every slide showing these words.
+                let ref = section.refs[i]
+                for copy in ChordEdits.lines(of: song)
+                where copy.section == ref.section && copy.text == ref.text && copy.occurrence == ref.occurrence {
+                    out.insert(lineID(copy))
+                }
+            }
+        }
+        return out
     }
 
     // MARK: Spaces
@@ -453,12 +630,12 @@ public enum ShepherdChordMatch {
 
     // MARK: Parts with chords only
 
-    /// A part's words that only count bars or beats ("1 bar", "(2 bars)"),
-    /// as a chart writes beside a part's chords.
+    /// A part's words that only count bars or beats ("1 bar", "(2 bars)")
+    /// or say "let ring", as a chart writes beside a part's chords.
     static func isBarCount(_ text: String) -> Bool {
         let lines = text.components(separatedBy: "\n").map(normalized).filter { !$0.isEmpty }
         return !lines.isEmpty && lines.allSatisfy {
-            $0.range(of: #"^(\d+|one|two|three|four|half)( \d+)? (bar|bars|beat|beats)$"#, options: .regularExpression) != nil
+            $0.range(of: #"^(\d+|one|two|three|four|half)( \d+)? (bar|bars|beat|beats)$|^let (it )?ring$"#, options: .regularExpression) != nil
         }
     }
 
@@ -466,7 +643,7 @@ public enum ShepherdChordMatch {
     /// alone (Intro, Instrumental, Turnaround) shows the chart's chord rows
     /// for that part: the first such slide the chart's first, and so on.
     static func matchingChordOnlySlides(
-        _ song: Presentation, to chart: Presentation, partOf: [String: String] = [:]
+        _ song: Presentation, to chart: Presentation, partOf: [String: String] = [:], keepingWords: Bool = false
     ) -> (presentation: Presentation, changed: Int, examples: [String], sections: Set<String>) {
         func name(_ slide: Slide, in p: Presentation) -> String {
             let names = Dictionary((p.sections ?? []).map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
@@ -532,6 +709,10 @@ public enum ShepherdChordMatch {
             // A bar count ("[4]  (1 bar)") shows its chords, not its words.
             let wantText = isBarCount(want.text) ? "" : want.text
             let current = ChordEdits.lyricObject(of: result.slides[s])
+            // Words of its own ("2 bars", "let ring") are kept as they are.
+            if keepingWords, !wantText.isEmpty || !(current?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                continue
+            }
             guard symbols(current) != symbols(want) || (current?.text ?? "") != wantText else { continue }
             if let current, let o = result.slides[s].objects.firstIndex(where: { $0.id == current.id }) {
                 result.slides[s].objects[o].text = wantText

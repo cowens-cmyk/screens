@@ -373,7 +373,10 @@ public enum ChordMath {
             while lines.count <= lineIndex { lines.append("") }
             var line = lines[lineIndex]
 
-            for placement in placements.sorted(by: { ($0.column, $0.symbol) > ($1.column, $1.symbol) }) {
+            // From the end back, chords in one spot (after the last word, or
+            // a part with no words) in the order they are played.
+            for (_, placement) in placements.enumerated()
+                .sorted(by: { ($0.element.column, $0.offset) > ($1.element.column, $1.offset) }) {
                 let column = min(max(0, placement.column), line.count)
                 let at = line.index(line.startIndex, offsetBy: column)
                 line.insert(contentsOf: "[\(placement.symbol)]", at: at)
