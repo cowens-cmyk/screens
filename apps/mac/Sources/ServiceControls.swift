@@ -155,6 +155,14 @@ final class ServiceControls {
         return tileMarks.value(TileKey(contextID: contextID, occurrence: occurrence))
     }
 
+    /// Whether the slide on the screens is one of these places in an item
+    /// (a section of its order). Read from the tiles' own marks, so a fire
+    /// re-runs the section it leaves and the one it enters, not every one.
+    func isLive(contextID: String?, places: Range<Int>) -> Bool {
+        guard contextID != nil else { return false }
+        return places.contains { tileMark(contextID: contextID, occurrence: $0).isLive }
+    }
+
     private func syncTileMarks() {
         var marks: [TileKey: TileMark] = [:]
         if let contextID = liveContextID, let occurrence = liveOccurrence {

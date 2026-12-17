@@ -792,6 +792,7 @@ struct ServiceContinuousPage: View, Equatable {
                 if showsSectionChips(item, presentation) {
                     ArrangementStrip(
                         model: model, presentation: presentation,
+                        controls: controls, contextID: item.id,
                         selection: Binding(
                             get: { item.arrangementId },
                             set: { arrangementID in
@@ -1739,6 +1740,11 @@ struct ArrangementStrip: View {
     let model: AppModel
     let presentation: Presentation
 
+    /// Where this song's slides fire, so the chip of the section on screen
+    /// can light up.
+    let controls: ServiceControls?
+    let contextID: String?
+
     @Binding var selection: String?
 
     var showsPicker = true
@@ -1805,9 +1811,12 @@ struct ArrangementStrip: View {
 
     @ViewBuilder
     private var baseOrderPills: some View {
-        let runs = baseRunSections
+        let blocks = SlideSceneBuilder.arrangementBlocks(for: presentation)
+        let runs = blocks.compactMap { block in
+            sections.first { $0.id == presentation.slides[block.lowerBound].sectionId }
+        }
         ForEach(Array(runs.enumerated()), id: \.offset) { index, section in
-            pill(section.name, section: section, prominent: false)
+            pill(section.name, section: section, prominent: false, slides: blocks[index])
                 .contentShape(Capsule())
                 .onTapGesture { onJump?(index) }
         }
@@ -1818,27 +1827,24 @@ struct ArrangementStrip: View {
         }
     }
 
-    private var baseRunSections: [PresentationSection] {
-
-        SlideSceneBuilder.arrangementBlockStarts(for: presentation).compactMap { start in
-            sections.first { $0.id == presentation.slides[start].sectionId }
-        }
-    }
-
     @ViewBuilder
     private func arrangementPills(_ arrangement: Arrangement) -> some View {
         let count = arrangement.sectionIds.count
+        let blocks = SlideSceneBuilder.arrangementBlocks(for: presentation, arrangementId: arrangement.id)
         ForEach(Array(arrangement.sectionIds.enumerated()), id: \.offset) { index, sectionId in
             pill(
                 sectionName(sectionId),
                 section: sections.first { $0.id == sectionId },
-                prominent: true
+                prominent: true,
+                slides: blocks[index]
             )
 
                 .opacity(sectionIsEmpty(sectionId) ? 0.45 : 1)
                 .help(
                     sectionIsEmpty(sectionId)
-                        ? "\(sectionName(sectionId)) has no slides yet" : ""
+                        ? "\(sectionName(sectionId)) has no slides yet"
+                        : runOnly ? "Click to go to it"
+                        : "Click to go to it. Drag to move it, or click × to take it out."
                 )
                 .contentShape(Capsule())
                 .onTapGesture { onJump?(index) }
@@ -1881,16 +1887,9 @@ struct ArrangementStrip: View {
                     // Inside the pill, so moving onto it keeps the pill
                     // hovered: one sticking out vanished on the way to it.
                     if !runOnly, hoveredPill == index {
-                        Button { removeBlock(index, from: arrangement) } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 11))
-                                .symbolRenderingMode(.palette)
-                                .foregroundStyle(.white, Color.accentColor)
-                                .background(Circle().fill(.background).padding(1))
+                        RemoveSectionButton(controls: controls, contextID: contextID, slides: blocks[index]) {
+                            removeBlock(index, from: arrangement)
                         }
-                        .buttonStyle(.plain)
-                        .padding(.trailing, 2)
-                        .help("Take this out of the order (⌘Z undoes)")
                     }
                 }
                 .onHover { inside in
@@ -1899,9 +1898,7 @@ struct ArrangementStrip: View {
                 .contextMenu {
                     if !runOnly {
                         Button("Sing Again Right After") {
-                            model.updateArrangement(presentation.id, arrangementID: arrangement.id) {
-                                $0.sectionIds = SongOrderEdit.duplicating(at: index, in: $0.sectionIds)
-                            }
+                            change(arrangement, "Sing Again") { SongOrderEdit.duplicating(at: index, in: $0) }
                         }
                         Button("Remove Section") { removeBlock(index, from: arrangement) }
                     }
@@ -1909,19 +1906,32 @@ struct ArrangementStrip: View {
         }
     }
 
-    /// Takes one block out of the order, undoable with ⌘Z.
+    /// Takes one block out of the order. Not the one on the screens: its
+    /// slide would lose its place, and the next press would skip one.
     private func removeBlock(_ index: Int, from arrangement: Arrangement) {
+        let blocks = SlideSceneBuilder.arrangementBlocks(for: presentation, arrangementId: arrangement.id)
+        if let controls, blocks.indices.contains(index),
+           controls.isLive(contextID: contextID, places: blocks[index]) {
+            NSSound.beep()
+            return
+        }
+        change(arrangement, "Remove Section") { SongOrderEdit.removing(at: index, in: $0) }
+        hoveredPill = nil
+    }
+
+    /// Changes the order, undoable with ⌘Z.
+    private func change(_ arrangement: Arrangement, _ label: String, _ edit: ([String]) -> [String]) {
         let before = arrangement.sectionIds
-        let after = SongOrderEdit.removing(at: index, in: before)
+        let after = edit(before)
         guard after != before else { return }
         let presentationID = presentation.id
         let model = model
-        model.updateArrangement(presentationID, arrangementID: arrangement.id) { $0.sectionIds = after }
-        model.moveUndo.registerMove(
-            label: "Remove Section",
-            undo: { model.updateArrangement(presentationID, arrangementID: arrangement.id) { $0.sectionIds = before }; return true },
-            redo: { model.updateArrangement(presentationID, arrangementID: arrangement.id) { $0.sectionIds = after }; return true })
-        hoveredPill = nil
+        let write = { (order: [String]) -> Bool in
+            model.updateArrangement(presentationID, arrangementID: arrangement.id) { $0.sectionIds = order }
+            return true
+        }
+        _ = write(after)
+        model.moveUndo.registerMove(label: label, undo: { write(before) }, redo: { write(after) })
     }
 
     private var insertionBar: some View {
@@ -1941,9 +1951,7 @@ struct ArrangementStrip: View {
                 Button(
                     "\(section.name)  —  \(slideCount == 1 ? "1 slide" : "\(slideCount) slides")"
                 ) {
-                    model.updateArrangement(
-                        presentation.id, arrangementID: arrangement.id
-                    ) { $0.sectionIds.append(section.id) }
+                    change(arrangement, "Add Section") { SongOrderEdit.inserting(section.id, before: nil, in: $0) }
                 }
             }
         } label: {
@@ -1963,15 +1971,9 @@ struct ArrangementStrip: View {
         guard parts.count == 3, parts[0] == "arrblock", parts[1] == presentation.id,
               let from = Int(parts[2]), arrangement.sectionIds.indices.contains(from)
         else { return false }
-        let to = targetIndex
-
-        guard from != to, from + 1 != to else { return false }
-        model.updateArrangement(presentation.id, arrangementID: arrangement.id) {
-            guard $0.sectionIds.indices.contains(from) else { return }
-            let block = $0.sectionIds.remove(at: from)
-            let target = from < to ? to - 1 : to
-            $0.sectionIds.insert(block, at: min(max(target, 0), $0.sectionIds.count))
-        }
+        guard SongOrderEdit.moving(from: from, before: targetIndex, in: arrangement.sectionIds)
+            != arrangement.sectionIds else { return false }
+        change(arrangement, "Move Section") { SongOrderEdit.moving(from: from, before: targetIndex, in: $0) }
         return true
     }
 
@@ -1979,26 +1981,81 @@ struct ArrangementStrip: View {
         sections.first { $0.id == id }?.name ?? "Deleted Section"
     }
 
-    private func pill(_ name: String, section: PresentationSection?, prominent: Bool) -> some View {
-        let hex = section?.resolvedColorHex(paletteColors: model.groupColors)
-        let fill = hex.flatMap(GroupColor.color)
+    private func pill(
+        _ name: String, section: PresentationSection?, prominent: Bool, slides: Range<Int>
+    ) -> some View {
+        SectionPill(
+            name: name,
+            fill: section?.resolvedColorHex(paletteColors: model.groupColors).flatMap(GroupColor.color),
+            prominent: prominent, controls: controls, contextID: contextID, slides: slides
+        )
+    }
+}
+
+/// One section of the order. Filled in the live color while one of its
+/// slides is on the screens.
+private struct SectionPill: View {
+    let name: String
+    let fill: Color?
+    let prominent: Bool
+    let controls: ServiceControls?
+    let contextID: String?
+    /// Its slides, as places in the order: a chorus sung three times has
+    /// three chips, and only the one being sung lights up.
+    let slides: Range<Int>
+
+    var body: some View {
+        let isLive = controls?.isLive(contextID: contextID, places: slides) == true
         // Outlined in the group's color, not filled: the tiles already carry
-        // the colors, and the chips are for jumping, not reading.
-        return Text(name)
+        // the colors, and the one filled chip is where the song is. The text
+        // keeps its weight, so nothing shifts as the light moves along.
+        Text(name)
             .font(.system(size: 10, weight: .medium))
-            .foregroundStyle(prominent ? Color.primary : Color.primary.opacity(0.8))
+            .foregroundStyle(isLive ? Color.white : Color.primary.opacity(prominent ? 1 : 0.8))
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
             .background(
-                fill.map { $0.opacity(prominent ? 0.22 : 0.10) }
+                isLive ? HopeStyle.live
+                    : fill.map { $0.opacity(prominent ? 0.22 : 0.10) }
                     ?? Color.primary.opacity(prominent ? 0.08 : 0.04),
                 in: Capsule()
             )
             .overlay(
                 Capsule().strokeBorder(
-                    (fill ?? Color.primary.opacity(0.35)).opacity(prominent ? 0.9 : 0.6), lineWidth: 1
+                    isLive ? HopeStyle.live
+                        : (fill ?? Color.primary.opacity(0.35)).opacity(prominent ? 0.9 : 0.6),
+                    lineWidth: 1
                 )
             )
+            .accessibilityLabel(isLive ? "Live, \(name)" : name)
+    }
+}
+
+/// The × on a hovered section of the order. The section on the screens has
+/// none: it can come out once the song has moved on.
+private struct RemoveSectionButton: View {
+    let controls: ServiceControls?
+    let contextID: String?
+    let slides: Range<Int>
+    let remove: () -> Void
+
+    @State private var hovered = false
+
+    var body: some View {
+        if controls?.isLive(contextID: contextID, places: slides) != true {
+            Button(action: remove) {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(.white, hovered ? Color.red : Color(white: 0.35))
+                    .frame(width: 20, height: 18)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hovered = $0 }
+            .accessibilityLabel("Take this section out of the order")
+            .help("Take this out of the order (⌘Z undoes)")
+        }
     }
 }
 
