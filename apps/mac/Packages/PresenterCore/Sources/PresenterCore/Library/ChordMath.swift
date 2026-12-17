@@ -79,7 +79,8 @@ public enum ChordMath {
             return false
         }
         guard takeRoot() else { return false }
-        let words = ["maj", "min", "dim", "aug", "sus", "add", "alt", "dom", "omit", "mi", "ma", "no", "m", "M"]
+        // "madd" before "ma": "2madd4" is a minor with an added fourth.
+        let words = ["madd", "maj", "min", "dim", "aug", "sus", "add", "alt", "dom", "omit", "mi", "ma", "no", "m", "M"]
         let marks: Set<Character> = ["(", ")", "+", "-", "#", "b", "♯", "♭", "°", "ø", "Δ", "^", ","]
         while let next = rest.first {
             if next.isNumber || marks.contains(next) {
