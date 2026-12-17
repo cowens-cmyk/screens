@@ -114,6 +114,7 @@ extension AppModel {
             guard let item = media(id) else { return nil }
             var slide = Slide(id: UUID().uuidString, name: item.name, objects: [])
             slide.background = .droppedAsNewSlide(for: item)
+            slide.unthemed = true
             return slide
         }
         guard !slides.isEmpty else { return nil }

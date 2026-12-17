@@ -182,7 +182,15 @@ public enum SlideSceneBuilder {
            let match = ThemeCategories.match(name, in: slides) {
             return match
         }
-        return slides.first
+        return isPictureOnly(slide) ? nil : slides.first
+    }
+
+    /// A slide that is just its own picture or video: no words or shapes,
+    /// and no design the theme has. The theme's first design isn't drawn on
+    /// it, because a sermon theme's designs have a full-screen background,
+    /// which would cover the picture. A design picked for it still shows.
+    static func isPictureOnly(_ slide: Slide) -> Bool {
+        slide.objects.isEmpty && !(slide.background?.mediaId ?? "").isEmpty
     }
 
     public static func lookKey(for slide: Slide, theme: Theme?) -> String {

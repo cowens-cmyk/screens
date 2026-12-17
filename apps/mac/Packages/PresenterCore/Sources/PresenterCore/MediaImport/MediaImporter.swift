@@ -68,7 +68,10 @@ public struct MediaImporter {
             let children = (try? FileManager.default.contentsOfDirectory(
                 at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
             )) ?? []
-            return expandDirectories(children.sorted { $0.lastPathComponent < $1.lastPathComponent })
+            return expandDirectories(children.sorted {
+                // As the Finder lists them: "100_" after "99_", not after "09_".
+                $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending
+            })
         }
     }
 

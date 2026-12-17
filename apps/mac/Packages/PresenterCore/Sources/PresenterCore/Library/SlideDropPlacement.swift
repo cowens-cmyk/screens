@@ -210,12 +210,15 @@ public enum MediaSlideBuilder {
             existing: existing)
         let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let slides = plan.slideMedia.compactMap { byID[$0] }.map { item in
+            // Unthemed: the picture is the whole slide, and the deck's theme
+            // would draw its own background over it.
             Slide(
                 id: newID(),
                 name: item.name,
                 objects: [],
                 background: CueMedia.droppedAsNewSlide(for: item),
                 sectionId: sectionId,
+                unthemed: true,
                 streamDesign: plan.lowerThirds[item.id].map(StreamDesign.lowerThirdImage),
                 sideTVsMediaId: plan.sideTVs[item.id])
         }

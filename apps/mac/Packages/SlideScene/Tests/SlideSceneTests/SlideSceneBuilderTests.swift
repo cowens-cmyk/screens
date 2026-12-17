@@ -693,6 +693,24 @@ private func themedTheme() -> Theme {
     #expect(SlideSceneBuilder.themeSlide(for: slide, theme: nil) == nil)
 }
 
+@Test func aThemeNeverCoversAPictureSlide() {
+    var theme = themedTheme()
+    let cover = SlideObject(
+        id: "cover", objectKind: .shape, name: "Background", text: "", x: 0, y: 0, width: 1920, height: 1080)
+    theme.slides = [Slide(id: "ts-points", name: "Sermon Points", objects: [cover])]
+    var slide = Slide(
+        id: "s", name: "02_Wide", objects: [], background: CueMedia(mediaId: "m", layer: .stillGraphics))
+    func drawn() -> [String] {
+        SlideSceneBuilder.scene(for: slide, theme: theme).layers.flatMap(\.items).map(\.id)
+    }
+    #expect(SlideSceneBuilder.themeSlide(for: slide, theme: theme) == nil)
+    #expect(drawn().contains("s-cue-background"), "\(drawn())")
+    #expect(!drawn().contains { $0.contains("cover") }, "\(drawn())")
+
+    slide.themeSlideName = "Sermon Points"
+    #expect(drawn().contains { $0.contains("cover") }, "a design picked for it still shows: \(drawn())")
+}
+
 @Test func placeholderDonatesFrameAndStyleButNeverRenders() {
     let theme = themedTheme()
 

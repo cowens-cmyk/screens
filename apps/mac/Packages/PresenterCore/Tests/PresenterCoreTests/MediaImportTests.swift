@@ -159,6 +159,23 @@ struct MediaImportTests {
         #expect(try await onLibraryActor(reading: libraryRoot) { try $0.index.entries(of: .media).count } == 2)  
     }
 
+    @MainActor @Test func aFolderImportsInTheFindersOrder() async throws {
+        let dir = try makeDir()
+        let libraryRoot = try makeDir()
+        defer {
+            try? FileManager.default.removeItem(at: dir)
+            try? FileManager.default.removeItem(at: libraryRoot)
+        }
+        let names = ["09_Wide.png", "10_Wide.png", "99_Wide.png", "100_Wide.png"]
+        for name in names { try writePNG(to: dir.appendingPathComponent(name)) }
+
+        let client = LibraryClient(rootURL: libraryRoot)
+        try await client.start().value
+        let importer = try MediaImporter(client: client)
+        let results = await importer.importFiles(at: [dir])
+        #expect(results.map(\.fileURL.lastPathComponent) == names)
+    }
+
     @MainActor @Test func importsLandInTheDriveInTheirLibrarysFolder() async throws {
         let dir = try makeDir()
         let libraryRoot = try makeDir()
