@@ -611,6 +611,31 @@ private func arrangedSong() -> Presentation {
     #expect(SlideSceneBuilder.arrangementBlockStarts(for: withEmpty, arrangementId: "a") == [0, 2, 2])
 }
 
+@Test func aLiveSlideIsInOneBlockOfTheOrder() {
+    let song = arrangedSong()
+
+    // The chorus is sung twice: each time lights its own chip.
+    let sunday = SlideSceneBuilder.arrangementBlocks(for: song, arrangementId: "sunday")
+    #expect(sunday == [0 ..< 2, 2 ..< 3, 3 ..< 4, 4 ..< 5])
+    let count = SlideSceneBuilder.arrangedSlides(for: song, arrangementId: "sunday").count
+    for place in 0 ..< count {
+        #expect(sunday.count { $0.contains(place) } == 1)
+    }
+
+    #expect(SlideSceneBuilder.arrangementBlocks(for: song) == [0 ..< 2, 2 ..< 3, 3 ..< 4])
+
+    // A slide in no section lights no chip, not the one before it.
+    var stray = song
+    stray.slides.insert(slide("x", section: "ghost"), at: 2)
+    #expect(SlideSceneBuilder.arrangementBlocks(for: stray) == [0 ..< 2, 3 ..< 4, 4 ..< 5])
+
+    // A section with no slides is never the live one.
+    var withEmpty = song
+    withEmpty.sections!.append(PresentationSection(id: "br", name: "Bridge"))
+    withEmpty.arrangements = [Arrangement(id: "a", name: "A", sectionIds: ["v1", "br", "c"])]
+    #expect(SlideSceneBuilder.arrangementBlocks(for: withEmpty, arrangementId: "a") == [0 ..< 2, 2 ..< 2, 2 ..< 3])
+}
+
 @Test func sectionBackgroundSitsBetweenSlideAndSongScopes() {
     var song = arrangedSong()
     song.sections![1].background = CueMedia(mediaId: "chorus-bg")

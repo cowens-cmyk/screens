@@ -59,28 +59,39 @@ public enum SlideSceneBuilder {
         for presentation: Presentation,
         arrangementId: String? = nil
     ) -> [Int] {
+        arrangementBlocks(for: presentation, arrangementId: arrangementId).map(\.lowerBound)
+    }
+
+    /// The slides each block of the order covers, as places in
+    /// `arrangedSlides`: one range per section chip, empty for a section
+    /// with no slides. A repeated section gets a range of its own each time,
+    /// so a live place falls in exactly one.
+    public static func arrangementBlocks(
+        for presentation: Presentation,
+        arrangementId: String? = nil
+    ) -> [Range<Int>] {
         if let id = arrangementId, !id.isEmpty,
            let arrangement = presentation.arrangements?.first(where: { $0.id == id }),
            !arrangement.sectionIds.isEmpty {
-            var starts: [Int] = []
             var index = 0
-            for sectionId in arrangement.sectionIds {
-                starts.append(index)
+            return arrangement.sectionIds.map { sectionId in
+                let start = index
                 index += presentation.slides.count { $0.sectionId == sectionId }
+                return start ..< index
             }
-            return starts
         }
-        let sections = presentation.sections ?? []
-        var starts: [Int] = []
-        var lastID: String?
-        for (index, slide) in presentation.slides.enumerated() {
-            if slide.sectionId != lastID, let id = slide.sectionId,
-               sections.contains(where: { $0.id == id }) {
-                starts.append(index)
-            }
-            lastID = slide.sectionId
+        let known = Set((presentation.sections ?? []).map(\.id))
+        let slides = presentation.slides
+        var blocks: [Range<Int>] = []
+        var start = 0
+        while start < slides.count {
+            let id = slides[start].sectionId
+            var end = start + 1
+            while end < slides.count, slides[end].sectionId == id { end += 1 }
+            if let id, known.contains(id) { blocks.append(start ..< end) }
+            start = end
         }
-        return starts
+        return blocks
     }
 
     public static func autoAdvanceTarget(
