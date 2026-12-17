@@ -228,6 +228,26 @@ private func song(
         #expect(presentation.slides.filter { $0.sectionId == intro.id }.map { $0.objects.map(\.text) } == [[""]])
     }
 
+    /// "[4maj9] [6m7] [1]" written above a refrain's first line is played
+    /// before its words, and once was left out.
+    @Test func aRowOfChordsAboveTheWordsStartsTheirLine() throws {
+        let presentation = try #require(ShepherdSongImport.presentation(song: song(chart: """
+            Refrain
+            [4maj9]  [6m7]  [1]
+            [2madd4]  [5madd9]
+            [1]I just wanna thank [5]You Lord
+            [4]  [1/3]
+
+            [6m]
+            Thank You Lord
+            """), arrangement: nil))
+        let slides = presentation.slides.flatMap(\.objects).filter { !$0.text.isEmpty }
+        #expect(slides.map(\.text).joined(separator: "\n") == "I just wanna thank You Lord\nThank You Lord")
+        let chords = slides.flatMap { $0.chords ?? [] }
+        #expect(chords.map(\.symbol) == ["4maj9", "6m7", "1", "2madd4", "5madd9", "1", "5", "4", "1/3", "6m"])
+        #expect(chords.map(\.column).prefix(7) == [0, 0, 0, 0, 0, 0, 19])
+    }
+
     @Test func linesPerSlideAndKeys() throws {
         let options = ShepherdSongImport.Options(linesPerSlide: 1, playingKey: "D")
         let presentation = try #require(ShepherdSongImport.presentation(song: song(), arrangement: nil, options: options))

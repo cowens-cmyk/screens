@@ -558,15 +558,39 @@ import Testing
         #expect(ChordEdits.lines(of: fixed).contains { $0.text == "Name a bove every name" })
     }
 
-    @Test func aSongStillAsImportedIsLeftToTheImport() throws {
+    /// A song nobody edited, imported by a Screens that left chords out.
+    @Test func aSongStillAsImportedGetsChordsItsImportLeftOut() throws {
         let chart = try song()
+        #expect(ShepherdChordMatch.following(chart, chart: chart) == nil)
         var older = chart
         let ref = try #require(ChordEdits.lines(of: older).first { $0.text.hasPrefix("Name above") })
         older = ChordEdits.settingChords([], at: ref, in: older)
         older.shepherdImportHash = ShepherdSongImport.fingerprint(older)
-        #expect(ShepherdChordMatch.following(older, chart: chart) == nil)
-        older.shepherdImportHash = "edited since"
-        #expect(ShepherdChordMatch.following(older, chart: chart) != nil)
+        #expect(ShepherdChordMatch.following(older, chart: chart)?.slides == chart.slides)
+    }
+
+    /// An instrumental of several rows is put right like one of a single row.
+    @Test func everyRowOfAWordlessPartComesBack() throws {
+        let detail = ShepherdClient.SongDetail(
+            id: "s1", title: "Rows", defaultKey: "D", chordChart: """
+            Instrumental
+            [5m]  [5madd9]  [b3]
+            [b7maj7]  [4]
+
+            Verse
+            [1]Filled with wonder
+            """, originalKey: "D")
+        let chart = try #require(ShepherdSongImport.presentation(song: detail, arrangement: nil))
+        var older = chart
+        let s = try #require(older.slides.firstIndex { $0.objects.contains { ($0.chords ?? []).count == 5 } })
+        let o = try #require(older.slides[s].objects.firstIndex { ($0.chords ?? []).count == 5 })
+        older.slides[s].objects[o].chords?.removeAll { $0.symbol == "5madd9" }
+        #expect(ShepherdChordMatch.following(older, chart: chart)?.slides == chart.slides)
+    }
+
+    @Test func aFlatBeforeANumberIsNoLetter() {
+        for symbol in ["b3", "b7maj7", "(b7)", "#4", "6m7", "4/6"] { #expect(ShepherdChordMatch.isNumbered(symbol)) }
+        for symbol in ["Bb", "B", "F#m", "(G/B)"] { #expect(!ShepherdChordMatch.isNumbered(symbol)) }
     }
 
     /// Chords after the last word share its spot: all of them come back,

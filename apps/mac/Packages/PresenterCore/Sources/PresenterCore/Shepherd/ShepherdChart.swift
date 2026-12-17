@@ -347,9 +347,12 @@ public struct ShepherdChart: Equatable, Sendable {
     /// A section's stanzas as slide lines: tidied, chord-only lines gone.
     /// In a part with words, a row of chords after a line ("[4m]  [5m]"
     /// ending a chorus) is played at the end of that line, so its chords
-    /// go there rather than being lost.
+    /// go there; a row above the part's first words is played before them,
+    /// so its chords go at the start of that line. None are lost.
     public func cleanedStanzas(_ section: Section, removePunctuation: Bool = true) -> [[String]] {
         var out: [[String]] = []
+        /// Rows above the first words, waiting for them.
+        var leading = ""
         for stanza in section.stanzas {
             var lines: [String] = []
             for raw in stanza {
@@ -359,11 +362,14 @@ public struct ShepherdChart: Equatable, Sendable {
                     } else if var previous = out.popLast() {
                         previous[previous.count - 1] += row
                         out.append(previous)
+                    } else {
+                        leading += row
                     }
                     continue
                 }
                 if let line = LyricCleanup.cleanLine(raw, removePunctuation: removePunctuation, chart: true), !line.isEmpty {
-                    lines.append(line)
+                    lines.append(leading + line)
+                    leading = ""
                 }
             }
             if !lines.isEmpty { out.append(lines) }

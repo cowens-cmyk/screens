@@ -190,6 +190,10 @@ final class WeeklyStageCheckRun: XCTestCase {
             let edits = song.chordEdits?.count ?? 0
             report += "\n\(song.name) (\(took), hand-set \(edits), \(song.shepherdImportHash == ShepherdSongImport.fingerprint(song) ? "as imported" : "edited"))\n"
             for (a, b) in zip(rows(song), rows(next)) where a != b { report += "   was \(a)\n   now \(b)\n" }
+            // For perf/tools/chord-check.py, which reads the chart on its own.
+            let after = root.appendingPathComponent("after")
+            try FileManager.default.createDirectory(at: after, withIntermediateDirectories: true)
+            try JSONEncoder().encode(next).write(to: after.appendingPathComponent(next.id + ".json"))
             XCTAssertNil(ShepherdChordMatch.following(next, chart: chart), "\(song.name) would be written again")
         }
         report = "right \(right), no chart \(other.count): \(other.joined(separator: ", "))\n" + report

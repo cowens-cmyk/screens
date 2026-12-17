@@ -384,12 +384,14 @@ public enum ShepherdChordMatch {
     /// its own after a song is edited and on every Shepherd check: words cut
     /// from one slide and pasted on another, or typed over, leave their
     /// chords behind, and an edited song no longer takes the chart whole.
+    /// A song still as Shepherd imported it is put right too: one imported
+    /// by an earlier Screens can lack chords that one left out of the chart
+    /// (a row above a part's first words, "2madd4"), and its chart hasn't
+    /// changed, so nothing else would ever add them.
     /// Only chords change, never its words or slides. Kept as they are: a
-    /// line whose chords were set by hand, a line that already reads as the
-    /// chart does, and a song still as Shepherd imported it (that one takes
-    /// its chart's changes whole). Nil when there is nothing to put back.
+    /// line whose chords were set by hand, and a line that already reads as
+    /// the chart does. Nil when there is nothing to put back.
     public static func following(_ song: Presentation, chart: Presentation) -> Presentation? {
-        if let imported = song.shepherdImportHash, imported == ShepherdSongImport.fingerprint(song) { return nil }
         // Chords written as letters in another key aren't the song's.
         if let mine = song.musicKey, let theirs = chart.musicKey, mine != theirs, !numbered(chart) { return nil }
         var next = matching(song, to: chart, keepingWords: true).presentation
@@ -399,13 +401,19 @@ public enum ShepherdChordMatch {
         return next.slides == song.slides ? nil : next
     }
 
-    /// Every chord a number ("6m7", "4/6"), the same in any key.
+    /// Every chord a number ("6m7", "4/6", "b7maj7"), the same in any key.
     private static func numbered(_ song: Presentation) -> Bool {
         song.slides.allSatisfy { slide in
-            slide.objects.allSatisfy { object in
-                (object.chords ?? []).allSatisfy { !($0.symbol.first { $0.isLetter || $0.isNumber }?.isLetter ?? false) }
-            }
+            slide.objects.allSatisfy { object in (object.chords ?? []).allSatisfy { isNumbered($0.symbol) } }
         }
+    }
+
+    /// False for a chord with a letter for its root; a flat before a number
+    /// ("b3") is no letter.
+    static func isNumbered(_ symbol: String) -> Bool {
+        let root = symbol.drop { !$0.isLetter && !$0.isNumber }
+        guard let first = root.first, first.isLetter else { return true }
+        return first == "b" && root.dropFirst().first?.isNumber == true
     }
 
     private static func lineID(_ ref: ChordEdits.LineRef) -> String { "\(ref.slideID)|\(ref.objectID)|\(ref.line)" }
@@ -710,9 +718,11 @@ public enum ShepherdChordMatch {
             let wantText = isBarCount(want.text) ? "" : want.text
             let current = ChordEdits.lyricObject(of: result.slides[s])
             // Words of its own ("2 bars", "let ring") are kept as they are.
-            if keepingWords, !wantText.isEmpty || !(current?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                continue
+            // Rows of chords alone are lines with nothing on them.
+            let ownWords = [wantText, current?.text ?? ""].contains {
+                !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             }
+            if keepingWords, ownWords { continue }
             guard symbols(current) != symbols(want) || (current?.text ?? "") != wantText else { continue }
             if let current, let o = result.slides[s].objects.firstIndex(where: { $0.id == current.id }) {
                 result.slides[s].objects[o].text = wantText
