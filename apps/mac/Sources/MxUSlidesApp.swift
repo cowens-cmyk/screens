@@ -244,6 +244,7 @@ struct MxUSlidesApp: App {
             WindowBridge.advance = { [weak keyIn] steps in
                 keyIn?.perform(steps > 0 ? .nextSlide : .previousSlide)
             }
+            ShepherdChordFollower.shared.attach(model, controls: controls)
             ShepherdSync.shared.attach(model, controls: controls)
             PlanTimeBridge.shared.start(model)
             SermonTimerAutoReset.shared.start(model: model, controls: controls)

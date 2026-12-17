@@ -230,4 +230,24 @@ final class ChordRenderingTests: XCTestCase {
         XCTAssertGreaterThan(second.rect.width, 0)
         XCTAssertGreaterThan(second.rect.minX, first.rect.maxX, "adjacent chords have a visible gap")
     }
+
+    func testChordsTooWideForTheBoxFitSideBySide() throws {
+        // A Vamp's whole run on one wordless row, wider than the stage box.
+        let symbols = ["b7maj13", "1(1)", "2(1)", "3(1)", "5(1)", "6(1)", "1(1)"]
+        for alignment in [SceneTextAlignment.left, .center] {
+            for string in ["", "oh"] {
+                let text = StyledText(
+                    string: string, fontSize: 130, alignment: alignment,
+                    chords: symbols.map { ChordRun(line: 0, column: 0, symbol: $0) })
+                let width: CGFloat = 1500
+                let layout = TextEditLayout(text: text, sceneFrame: CGSize(width: width, height: 700))
+                XCTAssertEqual(layout.chords.count, symbols.count)
+                for (a, b) in zip(layout.chords, layout.chords.dropFirst()) {
+                    XCTAssertGreaterThan(b.rect.minX, a.rect.maxX, "\(alignment) \"\(string)\": chords must not overlap")
+                }
+                XCTAssertGreaterThanOrEqual(try XCTUnwrap(layout.chords.first).rect.minX, -0.5)
+                XCTAssertLessThanOrEqual(try XCTUnwrap(layout.chords.last).rect.maxX, width + 0.5)
+            }
+        }
+    }
 }

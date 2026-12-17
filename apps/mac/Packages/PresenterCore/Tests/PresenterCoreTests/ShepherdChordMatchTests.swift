@@ -444,3 +444,209 @@ import Testing
         #expect(ChordEdits.lyricObject(of: slide)?.chords?.map(\.symbol) == ["1", "1", "4", "4"])
     }
 }
+
+/// Chords brought back on their own after a song's words were edited.
+@Suite struct ShepherdChordFollowTests {
+
+    private static let chart = """
+    Verse 1
+    [1]Long ago a [5]promise was made
+    [4]Hope would come and [1]set us free
+
+    Bridge
+    [6m]Oh what a [4]gift to us
+    [1]Name above [5]every name
+
+    Vamp
+    [4sus2]   [5sus4]
+    """
+
+    private func song() throws -> Presentation {
+        let detail = ShepherdClient.SongDetail(
+            id: "s1", title: "Hope", defaultKey: "G",
+            arrangements: [ShepherdClient.SongArrangement(id: "a1", name: "Default", sequence: [])],
+            chordChart: Self.chart, originalKey: "G", defaultArrangementId: "a1",
+            chart: ShepherdClient.ChartInfo(format: "ChordPro", hasChart: true, writtenKey: "G"))
+        return try #require(ShepherdSongImport.presentation(song: detail, arrangement: detail.arrangements.first))
+    }
+
+    private func bracketed(_ p: Presentation) -> String {
+        ChordEdits.lines(of: p).map { ref in
+            ChordMath.bracketed(ref.text, chords: ChordEdits.chords(at: ref, in: p).map {
+                ChordPlacement(line: 0, column: $0.column, symbol: $0.symbol)
+            })
+        }.joined(separator: "\n")
+    }
+
+    /// The words cut from `from` and pasted at the end of the line `onto`,
+    /// as the canvas edits them.
+    private func cutAndPaste(_ words: String, after onto: String, in song: Presentation) throws -> Presentation {
+        var result = song
+        func edit(_ change: (String) -> String?) throws {
+            for s in result.slides.indices {
+                for o in result.slides[s].objects.indices {
+                    if let text = change(result.slides[s].objects[o].text) {
+                        result.slides[s].objects[o].replaceText(with: text)
+                        return
+                    }
+                }
+            }
+            Issue.record("words not found")
+        }
+        try edit { $0.contains(words) ? $0.replacingOccurrences(of: words, with: "") : nil }
+        try edit { $0.contains(onto) ? $0.replacingOccurrences(of: onto, with: onto + "\n" + words) : nil }
+        return result
+    }
+
+    @Test func aSongAlreadyRightIsLeftAlone() throws {
+        let chart = try song()
+        #expect(ShepherdChordMatch.following(chart, chart: chart) == nil)
+    }
+
+    @Test func wordsCutAndPastedGetTheirChordsBack() throws {
+        let chart = try song()
+        let edited = try cutAndPaste("Hope would come and set us free", after: "Oh what a gift to us", in: chart)
+        #expect(!bracketed(edited).contains("[4]Hope"))
+        let fixed = try #require(ShepherdChordMatch.following(edited, chart: chart))
+        #expect(bracketed(fixed).contains("[4]Hope would come and [1]set us free"))
+        #expect(bracketed(fixed).contains("[6m]Oh what a [4]gift to us"))
+        #expect(fixed.slides.map { $0.objects.map(\.text) }.count == edited.slides.count)
+        // The second look changes nothing, so nothing is written again.
+        #expect(ShepherdChordMatch.following(fixed, chart: chart) == nil)
+    }
+
+    @Test func aWordTypedOverGetsItsChordBack() throws {
+        let chart = try song()
+        var edited = chart
+        for s in edited.slides.indices {
+            for o in edited.slides[s].objects.indices where edited.slides[s].objects[o].text.contains("promise") {
+                let text = edited.slides[s].objects[o].text
+                edited.slides[s].objects[o].replaceText(with: text.replacingOccurrences(of: "promise", with: ""))
+                edited.slides[s].objects[o].replaceText(with: text)
+            }
+        }
+        #expect(!bracketed(edited).contains("[5]promise"))
+        let fixed = try #require(ShepherdChordMatch.following(edited, chart: chart))
+        #expect(bracketed(fixed) == bracketed(chart))
+    }
+
+    @Test func chordsSetByHandStay() throws {
+        let chart = try song()
+        var edited = chart
+        let ref = try #require(ChordEdits.lines(of: edited).first { $0.text.hasPrefix("Name above") })
+        edited = ChordEdits.settingChords([ChordPlacement(line: ref.line, column: 0, symbol: "2m")], at: ref, in: edited)
+        edited.chordEdits = ChordEdits.recordingAll(in: edited) { $0 == ref }
+        #expect(ShepherdChordMatch.following(edited, chart: chart) == nil)
+        // And they stay when another line needs its chords back.
+        let moved = try cutAndPaste("Hope would come and set us free", after: "Oh what a gift to us", in: edited)
+        let fixed = try #require(ShepherdChordMatch.following(moved, chart: chart))
+        #expect(bracketed(fixed).contains("[2m]Name above every name"))
+        #expect(bracketed(fixed).contains("[4]Hope would come"))
+        #expect(fixed.chordEdits == moved.chordEdits)
+    }
+
+    @Test func splitWordsAndOwnWordsStay() throws {
+        let chart = try song()
+        var edited = chart
+        let ref = try #require(ChordEdits.lines(of: edited).first { $0.text.hasPrefix("Name above") })
+        let s = try #require(edited.slides.firstIndex { $0.id == ref.slideID })
+        let o = try #require(edited.slides[s].objects.firstIndex { $0.id == ref.objectID })
+        edited.slides[s].objects[o].replaceText(
+            with: edited.slides[s].objects[o].text.replacingOccurrences(of: "Name above every name", with: "Name a bove every name\nOur own words here"))
+        let fixed = ShepherdChordMatch.following(edited, chart: chart) ?? edited
+        #expect(bracketed(fixed).contains("Our own words here"))
+        #expect(ChordEdits.lines(of: fixed).contains { $0.text == "Name a bove every name" })
+    }
+
+    @Test func aSongStillAsImportedIsLeftToTheImport() throws {
+        let chart = try song()
+        var older = chart
+        let ref = try #require(ChordEdits.lines(of: older).first { $0.text.hasPrefix("Name above") })
+        older = ChordEdits.settingChords([], at: ref, in: older)
+        older.shepherdImportHash = ShepherdSongImport.fingerprint(older)
+        #expect(ShepherdChordMatch.following(older, chart: chart) == nil)
+        older.shepherdImportHash = "edited since"
+        #expect(ShepherdChordMatch.following(older, chart: chart) != nil)
+    }
+
+    /// Chords after the last word share its spot: all of them come back,
+    /// a repeated one too, in the order they are played.
+    @Test func chordsAfterTheLastWordKeepTheirOrder() throws {
+        let placed = ["4", "1/3", "1", "4"].map { ChordPlacement(line: 0, column: 5, symbol: $0) }
+        #expect(ChordMath.bracketed("again", chords: placed) == "again[4][1/3][1][4]")
+        var chart = try song()
+        let ref = try #require(ChordEdits.lines(of: chart).first { $0.text.hasPrefix("Name above") })
+        chart = ChordEdits.settingChords(
+            placed.map { ChordPlacement(line: ref.line, column: ref.text.count, symbol: $0.symbol) }, at: ref, in: chart)
+        let bare = ChordEdits.settingChords([], at: ref, in: chart)
+        let fixed = try #require(ShepherdChordMatch.following(bare, chart: chart))
+        #expect(bracketed(fixed).contains("Name above every name[4][1/3][1][4]"))
+    }
+
+    /// Lines the chart breaks elsewhere, hyphens and a band note: right as
+    /// they read, so only the line that lost its chord changes.
+    @Test func linesThatReadAsTheChartAreNotTouched() throws {
+        func built(_ text: String) throws -> Presentation {
+            let detail = ShepherdClient.SongDetail(
+                id: "s1", title: "Ring", defaultKey: "G",
+                arrangements: [ShepherdClient.SongArrangement(id: "a1", name: "Default", sequence: [])],
+                chordChart: text, originalKey: "G", defaultArrangementId: "a1",
+                chart: ShepherdClient.ChartInfo(format: "ChordPro", hasChart: true, writtenKey: "G"))
+            return try #require(ShepherdSongImport.presentation(song: detail, arrangement: detail.arrangements.first))
+        }
+        let chart = try built("""
+        Chorus
+        [4]leaves the ninety-[1]nine
+        [6m]I could not [5]earn it
+        There is One [1]worthy [1sus4]
+        Of all glory and [4]praise
+
+        Ending
+        [6m]  (let ring)
+        """)
+        var song = chart
+        song.shepherdImportHash = nil
+        // The lines as the song has them.
+        let wanted = [
+            ("leaves the ninetynine\nI could not earn it", [(0, 0, "4"), (0, 17, "1"), (1, 12, "5")]),
+            ("There is One worthy\nOf all glory and praise", [(0, 13, "1"), (0, 19, "1sus4"), (1, 17, "4")]),
+            ("let ring", [(0, 0, "6m")]),
+        ]
+        let slide = try #require(song.slides.first { $0.objects.contains { $0.objectKind == .text } })
+        let last = try #require(song.slides.last { $0.objects.contains { $0.objectKind == .text } })
+        song.slides = wanted.enumerated().map { index, want in
+            var made = index == 2 ? last : slide
+            made.id = "s\(index)"
+            let o = made.objects.firstIndex { $0.objectKind == .text }!
+            made.objects[o].id = "o\(index)"
+            made.objects[o].text = want.0
+            made.objects[o].chords = want.1.map { ChordPlacement(line: $0.0, column: $0.1, symbol: $0.2) }
+            return made
+        }
+        let fixed = try #require(ShepherdChordMatch.following(song, chart: chart))
+        #expect(bracketed(fixed) == """
+        [4]leaves the ninety[1]nine
+        [6m]I could not [5]earn it
+        There is One [1]worthy[1sus4]
+        Of all glory and [4]praise
+        [6m]let ring
+        """)
+        #expect(ShepherdChordMatch.following(fixed, chart: chart) == nil)
+    }
+
+    @Test func chordsTypedInTheSongEditorAreKeptAsTheOperators() throws {
+        let chart = try song()
+        var cards = SongSlides.cards(from: chart)
+        let c = try #require(cards.firstIndex { $0.lines.contains { $0.words.hasPrefix("Name above") } })
+        let l = try #require(cards[c].lines.firstIndex { $0.words.hasPrefix("Name above") })
+        cards[c].lines[l].chords = "2m"
+        var edited = chart
+        SongSlides.applyRecording(cards, to: &edited)
+        #expect(edited.chordEdits?.map(\.text) == ["Name above every name"])
+        #expect(ShepherdChordMatch.following(edited, chart: chart) == nil)
+        // Saving with no chord typed records nothing.
+        var same = chart
+        SongSlides.applyRecording(SongSlides.cards(from: chart), to: &same)
+        #expect(same.chordEdits == nil)
+    }
+}

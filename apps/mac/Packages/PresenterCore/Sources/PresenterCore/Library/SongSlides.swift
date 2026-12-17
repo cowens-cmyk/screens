@@ -149,6 +149,29 @@ public enum SongSlides {
         }
     }
 
+    /// The lines whose chords were typed in the cards, as "slide#line": the
+    /// chord line no longer reads as the slide's did. Words changed under
+    /// chords left alone aren't in it, so those follow the Shepherd chart.
+    public static func handSetLines(_ cards: [Card]) -> Set<String> {
+        var lines = Set<String>()
+        for card in cards {
+            for (index, line) in card.lines.enumerated()
+            where !sameChords(line.chords, chordLine(line.stored?.chords ?? [])) {
+                lines.insert("\(card.id)#\(index)")
+            }
+        }
+        return lines
+    }
+
+    /// `apply`, with the chords typed in the cards kept as the operator's
+    /// (ChordEdits), so matching the song to its Shepherd chart leaves them.
+    public static func applyRecording(_ cards: [Card], to song: inout Presentation) {
+        apply(cards, to: &song)
+        let typed = handSetLines(cards)
+        guard !typed.isEmpty else { return }
+        song.chordEdits = ChordEdits.recordingAll(in: song) { typed.contains("\($0.slideID)#\($0.line)") }
+    }
+
     /// A song's slides as cards in the order its default arrangement sings
     /// them, for pasted words: a section pasted again (the chorus after
     /// each verse) is its cards again, as new cards, so the repeat is kept

@@ -380,7 +380,7 @@ struct SongEditorView: View {
         to id: String, model: AppModel
     ) -> (task: Task<LibraryBatch, any Error>, song: Presentation)? {
         guard var song = model.presentation(id) else { return nil }
-        if let cards { SongSlides.apply(SongSlides.rebased(cards, loaded: loaded, onto: song), to: &song) }
+        if let cards { SongSlides.applyRecording(SongSlides.rebased(cards, loaded: loaded, onto: song), to: &song) }
         let built = song
         let withSlides = cards != nil
         let task = model.updatePresentation(id) { current in
@@ -393,6 +393,7 @@ struct SongEditorView: View {
                 current.defaultArrangementId = built.defaultArrangementId
                 current.reflowSource = built.reflowSource
                 current.chordProSource = built.chordProSource
+                current.chordEdits = built.chordEdits
             }
             if let title, !title.isEmpty { current.name = title }
             if let key { current.musicKey = key.isEmpty ? nil : key }

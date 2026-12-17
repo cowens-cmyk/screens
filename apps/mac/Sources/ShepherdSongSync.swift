@@ -128,6 +128,20 @@ extension ShepherdSync {
                         presentation, detail: detail, planned: planned, arrangementId: item.arrangementId, model: model) {
                         presentation = filled
                     }
+                    // Words moved or retyped in Screens get their chart's
+                    // chords back (ShepherdChordFollower). Read again: the
+                    // steps above may have just written the song.
+                    if presentation.shepherdSongId == songID {
+                        await model.client.settled()
+                        if let stored = try? await model.client.loadValue(Presentation.self, id: presentation.id) {
+                            presentation = stored
+                        }
+                        if let followed = await ShepherdChordFollower.shared.follow(
+                            presentation, detail: detail, model: model) {
+                            presentation = followed
+                            updated += 1
+                        }
+                    }
                 }
 
                 let outcome = ShepherdArrangementSync.reconcile(presentation, song: detail, arrangement: planned)

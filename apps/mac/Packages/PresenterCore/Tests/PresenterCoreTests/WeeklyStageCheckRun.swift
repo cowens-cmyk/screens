@@ -132,4 +132,68 @@ final class WeeklyStageCheckRun: XCTestCase {
         report = "Stage check \(format.string(from: today)): \(problems == 0 ? "all clear" : "\(problems) to look at")\n" + report
         try report.write(to: root.appendingPathComponent("report.txt"), atomically: true, encoding: .utf8)
     }
+
+    /// With WEEKLY_CHECK_ALL: every Shepherd song in the library, what
+    /// Screens' own chord matching (ShepherdChordMatch.following) would
+    /// change, and that doing it again changes nothing. Writes follow.txt.
+    @LibraryActor
+    func testEverySongFollowsItsChart() async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard env["WEEKLY_CHECK_ALL"] != nil, let dir = env["WEEKLY_CHECK_DIR"],
+              let keyPath = env["SHEPHERD_API_KEY_FILE"] else { throw XCTSkip("not requested") }
+        let key = try String(contentsOfFile: keyPath, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+        let client = ShepherdClient(apiKey: key)
+        let root = URL(fileURLWithPath: dir)
+        var right = 0, other: [String] = [], report = "", itself = "", unedited = "", keys = ""
+        for file in try FileManager.default.contentsOfDirectory(at: root.appendingPathComponent("lib"), includingPropertiesForKeys: nil)
+            .sorted(by: { $0.path < $1.path }) where file.pathExtension == "automerge" {
+            let song = try TypedDocument<Presentation>(data: Data(contentsOf: file)).value
+            guard song.presentationKind == .song else { continue }
+            guard let id = song.shepherdSongId, let detail = try? await client.song(id: id),
+                  let chart = ShepherdSongImport.presentation(
+                    song: detail, arrangement: ShepherdSongImport.trackedArrangement(of: detail, id: song.shepherdArrangementId))
+            else {
+                other.append(song.name)
+                continue
+            }
+            func rows(_ p: Presentation) -> [String] {
+                let names = Dictionary((p.sections ?? []).map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+                return p.slides.flatMap { slide in
+                    slide.objects.filter { $0.objectKind == .text }.map {
+                        (slide.sectionId.flatMap { names[$0] } ?? "") + " | "
+                            + ChordMath.bracketed($0.text, chords: $0.chords ?? []).replacingOccurrences(of: "\n", with: " / ")
+                    }
+                }
+            }
+            // The chart against itself changes nothing.
+            if let odd = ShepherdChordMatch.following(chart, chart: chart) {
+                itself += "\n\(song.name)\n"
+                for (a, b) in zip(rows(chart), rows(odd)) where a != b { itself += "   chart \(a)\n   made  \(b)\n" }
+            }
+            let start = ContinuousClock.now
+            if song.musicKey != chart.musicKey { keys += "\n   \(song.name): \(song.musicKey ?? "none"), chart \(chart.musicKey ?? "none")" }
+            // As if someone had edited it today: nothing right may change.
+            var touched = song
+            touched.shepherdImportHash = nil
+            if song.shepherdImportHash == ShepherdSongImport.fingerprint(song),
+               let odd = ShepherdChordMatch.following(touched, chart: chart) {
+                unedited += "\n\(song.name)\n"
+                let parts = Set(zip(rows(song), rows(odd)).filter { $0.0 != $0.1 }.map { String($0.0.prefix { $0 != "|" }) })
+                for row in rows(chart) where parts.contains(String(row.prefix { $0 != "|" })) { unedited += "      chart \(row)\n" }
+                for (a, b) in zip(rows(song), rows(odd)) where a != b { unedited += "   was \(a)\n   now \(b)\n" }
+            }
+            guard let next = ShepherdChordMatch.following(song, chart: chart) else {
+                right += 1
+                continue
+            }
+            let took = start.duration(to: .now)
+            let edits = song.chordEdits?.count ?? 0
+            report += "\n\(song.name) (\(took), hand-set \(edits), \(song.shepherdImportHash == ShepherdSongImport.fingerprint(song) ? "as imported" : "edited"))\n"
+            for (a, b) in zip(rows(song), rows(next)) where a != b { report += "   was \(a)\n   now \(b)\n" }
+            XCTAssertNil(ShepherdChordMatch.following(next, chart: chart), "\(song.name) would be written again")
+        }
+        report = "right \(right), no chart \(other.count): \(other.joined(separator: ", "))\n" + report
+        try (itself + "\n\nAS IMPORTED, IF EDITED" + unedited + "\n\nKEYS" + keys).write(to: root.appendingPathComponent("itself.txt"), atomically: true, encoding: .utf8)
+        try report.write(to: root.appendingPathComponent("follow.txt"), atomically: true, encoding: .utf8)
+    }
 }

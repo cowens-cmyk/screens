@@ -603,14 +603,33 @@ public enum TextRasterizer {
             if let color {
                 attributes[NSAttributedString.Key(kCTForegroundColorAttributeName as String)] = color
             }
-            let runs = row.chords.map { chord in
-                let run = CTLineCreateWithAttributedString(
-                    NSAttributedString(string: chord.symbol, attributes: attributes)
-                )
-                var ascent: CGFloat = 0
-                var descent: CGFloat = 0
-                let width = CGFloat(CTLineGetTypographicBounds(run, &ascent, &descent, nil))
-                return (chord: chord, run: run, width: width, ascent: ascent, descent: descent)
+            func typeset() -> [(
+                chord: (utf16Column: Int, symbol: String, source: Int), run: CTLine,
+                width: CGFloat, ascent: CGFloat, descent: CGFloat
+            )] {
+                row.chords.map { chord in
+                    let run = CTLineCreateWithAttributedString(
+                        NSAttributedString(string: chord.symbol, attributes: attributes)
+                    )
+                    var ascent: CGFloat = 0
+                    var descent: CGFloat = 0
+                    let width = CGFloat(CTLineGetTypographicBounds(run, &ascent, &descent, nil))
+                    return (chord: chord, run: run, width: width, ascent: ascent, descent: descent)
+                }
+            }
+            var runs = typeset()
+            // More chords than the box is wide (a Vamp's "b7maj13 1(1) 2(1)
+            // 3(1) …" on one row) are set smaller, all alike, so they fit
+            // side by side. Kept at full size, the ones pushed back from the
+            // right edge ended up on top of each other at the left.
+            var gap = gap
+            let needed = runs.map(\.width).reduce(0, +) + gap * CGFloat(max(runs.count - 1, 0))
+            if needed > frameRect.width, frameRect.width > 0 {
+                let scale = frameRect.width / needed * 0.995
+                attributes[NSAttributedString.Key(kCTFontAttributeName as String)] =
+                    boldChordFont(name: text.fontName, size: chordFontSize * scale)
+                gap *= scale
+                runs = typeset()
             }
 
             let wordless = row.displayRange.length == 0
