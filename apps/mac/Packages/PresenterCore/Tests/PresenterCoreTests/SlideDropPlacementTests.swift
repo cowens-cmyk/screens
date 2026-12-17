@@ -181,6 +181,7 @@ struct SlideDropPlacementTests {
         #expect(made.slides[0].background?.layer == .stillGraphics)
         #expect(made.slides[1].background?.layer == .videos)
         #expect(made.slides.allSatisfy { $0.sectionId == "intro" && $0.objects.isEmpty })
+        #expect(made.slides.allSatisfy { $0.unthemed == true }, "the deck's theme doesn't draw over the picture")
         #expect(made.existingLowerThirds.isEmpty)
     }
 
