@@ -38,6 +38,8 @@ public enum NewSlideChoice: Equatable, Sendable {
     case design(themeId: String, design: Slide)
     /// The Browser window filling the slide, opening `site` when it goes live.
     case browser(site: String)
+    /// A camera filling the slide, moved to a preset first when it has one.
+    case camera(CameraSlides.Shot, name: String)
 
     public func slide(sectionId: String?, deckThemeId: String) -> Slide {
         switch self {
@@ -47,6 +49,10 @@ public enum NewSlideChoice: Equatable, Sendable {
             return NewSlide.fromDesign(design, themeId: themeId, deckThemeId: deckThemeId, sectionId: sectionId)
         case .browser(let site):
             var slide = ChurchBrowser.slide(site: site)
+            slide.sectionId = sectionId
+            return slide
+        case .camera(let shot, let name):
+            var slide = CameraSlides.slide(shot, camera: name)
             slide.sectionId = sectionId
             return slide
         }

@@ -105,8 +105,9 @@ public struct ObjectFill: Codable, Sendable, Equatable {
     public var screenSourceId: String?
     public var liveInputId: String?
     public var browserURL: String?
+    public var cameraPreset: Int?
 
-    public init(fillKind: FillKind, colorHex: String? = nil, gradientAngleDegrees: Double? = nil, gradientStops: [GradientStop]? = nil, mediaId: String? = nil, mediaScaleMode: MediaScaleMode? = nil, mediaSourceRect: MediaSourceRect? = nil, loops: Bool? = nil, captureSourceKind: CaptureSourceKind? = nil, captureSourceId: String? = nil, screenSourceId: String? = nil, liveInputId: String? = nil, browserURL: String? = nil) {
+    public init(fillKind: FillKind, colorHex: String? = nil, gradientAngleDegrees: Double? = nil, gradientStops: [GradientStop]? = nil, mediaId: String? = nil, mediaScaleMode: MediaScaleMode? = nil, mediaSourceRect: MediaSourceRect? = nil, loops: Bool? = nil, captureSourceKind: CaptureSourceKind? = nil, captureSourceId: String? = nil, screenSourceId: String? = nil, liveInputId: String? = nil, browserURL: String? = nil, cameraPreset: Int? = nil) {
         self.fillKind = fillKind
         self.colorHex = colorHex
         self.gradientAngleDegrees = gradientAngleDegrees
@@ -120,6 +121,7 @@ public struct ObjectFill: Codable, Sendable, Equatable {
         self.screenSourceId = screenSourceId
         self.liveInputId = liveInputId
         self.browserURL = browserURL
+        self.cameraPreset = cameraPreset
     }
 }
 
@@ -1852,6 +1854,7 @@ public enum CaptureSourceKind: String, Codable, Sendable, CaseIterable, Equatabl
     case ndi
     case web
     case decklink
+    case network
 }
 
 public enum SlideActionKind: String, Codable, Sendable, CaseIterable, Equatable {

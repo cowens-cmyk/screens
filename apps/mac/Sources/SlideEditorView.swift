@@ -690,6 +690,12 @@ struct SlideEditorView: View {
                     if model.presentation.presentationKind == .song {
                         Button("Edit Chords…") { chordsSlideTarget = QuickEditTarget(id: slide.id) }
                     }
+                    if CameraSlidePrompt.isCameraSlide(slide) {
+                        Button("Camera\u{2026}") {
+                            guard let change = CameraSlidePrompt.change(slide) else { return }
+                            model.updateSlide(slide.id) { $0 = change($0) }
+                        }
+                    }
                     if ChurchBrowser.shows(slide) {
                         Button("Browser Site\u{2026}") {
                             guard let site = BrowserSitePrompt.ask(current: ChurchBrowser.site(on: slide) ?? "")
@@ -1569,7 +1575,8 @@ extension SlideEditorView {
                 fromTheme: { model.choosingNewSlide = true },
                 fromMedia: { choosingMediaSlides = true },
                 blank: { model.addSlide(.blank) },
-                browser: { model.addSlide(.browser(site: $0)) }
+                browser: { model.addSlide(.browser(site: $0)) },
+                camera: { model.addSlide($0) }
             ),
             dropText: { payload in
                 guard !runOnly, !payload.contains("::") else { return false }

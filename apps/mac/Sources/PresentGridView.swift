@@ -1438,6 +1438,17 @@ struct SlideGridBody: View {
 
         prismMenu([slide.id])
 
+        if CameraSlidePrompt.isCameraSlide(slide) {
+            Button("Camera\u{2026}") {
+                guard let change = CameraSlidePrompt.change(slide) else { return }
+                model.updateSlides(presentationID: presentation.id, undoLabel: "Camera") { deck in
+                    for index in deck.slides.indices where deck.slides[index].id == slide.id {
+                        deck.slides[index] = change(deck.slides[index])
+                    }
+                }
+            }
+        }
+
         if ChurchBrowser.shows(slide) {
             Button("Browser Site\u{2026}") {
                 guard let site = BrowserSitePrompt.ask(current: ChurchBrowser.site(on: slide) ?? "") else { return }
@@ -1770,6 +1781,7 @@ struct SlideGridBody: View {
                 },
                 blank: { insertNewSlide(.blank, after: slide) },
                 browser: { insertNewSlide(.browser(site: $0), after: slide) },
+                camera: { insertNewSlide($0, after: slide) },
                 sermon: isMessage ? { sermonSlideTarget = NewSlideTarget(after: slide) } : nil
             ))
 
@@ -2063,6 +2075,7 @@ struct SlideGridBody: View {
                     },
                     blank: { insertNewSlide(.blank, after: nil) },
                     browser: { insertNewSlide(.browser(site: $0), after: nil) },
+                    camera: { insertNewSlide($0, after: nil) },
                     sermon: isMessage ? { sermonSlideTarget = NewSlideTarget(after: nil) } : nil
                 ),
                 dropText: { payload in
@@ -2255,6 +2268,15 @@ struct SlideTile: View {
                             .padding(.horizontal, 5)
                             .padding(.vertical, 2)
                             .background(HopeStyle.live, in: RoundedRectangle(cornerRadius: 3, style: .continuous))
+                            .padding(5)
+                    } else if mark.isMovingCamera {
+                        Text("MOVING CAMERA")
+                            .font(.system(size: 9, weight: .heavy))
+                            .tracking(0.6)
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(HopeStyle.amber, in: RoundedRectangle(cornerRadius: 3, style: .continuous))
                             .padding(5)
                     }
                 }

@@ -894,6 +894,12 @@ struct ServiceContinuousPage: View, Equatable {
                                 presentationID,
                                 slide: NewSlideChoice.browser(site: site).slide(sectionId: nil, deckThemeId: presentation.themeId),
                                 afterSlideID: nil)
+                        },
+                        camera: { camera in
+                            model.insertSlide(
+                                presentationID,
+                                slide: camera.slide(sectionId: nil, deckThemeId: presentation.themeId),
+                                afterSlideID: nil)
                         }
                     ),
                     dropText: { dropOnEmptyDeck($0, presentationID: presentationID) },
@@ -969,6 +975,14 @@ struct ServiceContinuousPage: View, Equatable {
                                 model.insertSlide(
                                     deck.id,
                                     slide: NewSlideChoice.browser(site: site).slide(sectionId: nil, deckThemeId: deck.themeId),
+                                    afterSlideID: nil)
+                            }
+                        },
+                        camera: { camera in
+                            presentation(for: item) { deck in
+                                model.insertSlide(
+                                    deck.id,
+                                    slide: camera.slide(sectionId: nil, deckThemeId: deck.themeId),
                                     afterSlideID: nil)
                             }
                         }

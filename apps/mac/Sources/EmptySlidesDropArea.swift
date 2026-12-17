@@ -2,7 +2,7 @@ import PresenterCore
 import SwiftUI
 
 /// The ways to add a slide from a "+": a design from a theme, a picture or
-/// video from the Media library, a blank slide, or the Browser on a site.
+/// video from the Media library, a blank slide, a live camera, or the Browser on a site.
 /// The Present page's empty presentations, each slide tile's "+", and the
 /// editor's empty canvas all offer the same.
 struct AddSlideChoices {
@@ -11,6 +11,8 @@ struct AddSlideChoices {
     let blank: () -> Void
     /// Adds a Browser slide opening the site given.
     let browser: (String) -> Void
+    /// Adds a slide showing the camera given.
+    let camera: (NewSlideChoice) -> Void
     /// A point or verse on the message's series theme (Sermon Slide…);
     /// nil where the presentation isn't a message.
     var sermon: (() -> Void)? = nil
@@ -26,6 +28,9 @@ struct AddSlideMenuItems: View {
         Button("Slide from Theme\u{2026}", systemImage: "paintpalette", action: choices.fromTheme)
         Button("From Media Library\u{2026}", systemImage: "photo.on.rectangle", action: choices.fromMedia)
         Button("Blank Slide", systemImage: "rectangle", action: choices.blank)
+        Button("Camera\u{2026}", systemImage: "web.camera") {
+            if let camera = CameraSlidePrompt.choose() { choices.camera(camera) }
+        }
         if ChurchBrowserWindow.isOn {
             Button("Browser\u{2026}", systemImage: "globe") {
                 if let site = BrowserSitePrompt.ask(current: nil) { choices.browser(site) }

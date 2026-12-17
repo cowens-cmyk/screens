@@ -1,5 +1,6 @@
 import AVFoundation
 import AudioEngine
+import CameraKit
 import Foundation
 import MediaEngine
 import NDIKit
@@ -82,6 +83,11 @@ final class VideoInputInventory {
     // DeckLink capture status per entry id, refreshed by the connectivity poll for the Settings UI.
     private(set) var decklinkStates: [String: DeckLinkInputClient.State] = [:]
 
+    private var networkSources: [String: NetworkCameraSource] = [:]
+
+    /// How each network camera is doing, refreshed by the connectivity poll.
+    private(set) var networkStates: [String: NetworkCameraSource.State] = [:]
+
     static let webDefaultWidth = 1920
     static let webDefaultHeight = 1080
     static let webDefaultFrameRate = 30
@@ -129,6 +135,7 @@ final class VideoInputInventory {
         for entry in entries where entry.kind == .ndi { start(entry) }
         for entry in entries where entry.kind == .web && entry.isAssigned { start(entry) }
         for entry in entries where entry.kind == .decklink && entry.isAssigned { start(entry) }
+        for entry in entries where entry.kind == .network && entry.isAssigned { start(entry) }
         let cameras = entries.filter { $0.kind == .camera && $0.isAssigned }
         guard !cameras.isEmpty else { return }
         withCameraPermission { [weak self] granted in
@@ -157,6 +164,26 @@ final class VideoInputInventory {
         persist()
         start(entry)
         return entry
+    }
+
+    /// A camera on the network. Its id comes from its address, so a slide
+    /// made on one Mac finds the same camera on every Mac that has it.
+    @discardableResult
+    func createNetworkCamera(name: String, address: CameraAddress) -> Entry {
+        let id = "camera-\(address.text)"
+        let entry = Entry(
+            id: entry(id: id) == nil ? id : UUID().uuidString,
+            name: name, kind: .network, sourceId: address.text)
+        entries.append(entry)
+        persist()
+        start(entry)
+        return entry
+    }
+
+    /// Where a network camera's controls answer; nil for any other input.
+    func networkHost(id: String) -> String? {
+        guard let entry = entry(id: id), entry.kind == .network else { return nil }
+        return entry.sourceId.flatMap { CameraAddress($0) }?.host
     }
 
     @discardableResult
@@ -194,6 +221,7 @@ final class VideoInputInventory {
         webSources[id]?.stop()
         webSources[id] = nil
         stopDeckLink(id: id)
+        stopNetworkCamera(id: id)
         entries[index].kind = kind
         entries[index].sourceId = sourceId
 
@@ -212,6 +240,7 @@ final class VideoInputInventory {
         webSources[id]?.stop()
         webSources[id] = nil
         stopDeckLink(id: id)
+        stopNetworkCamera(id: id)
         entries[index].kind = .web
         entries[index].sourceId = url
         entries[index].frameRate = frameRate
@@ -325,6 +354,7 @@ final class VideoInputInventory {
         webSources[entry.id]?.stop()
         webSources[entry.id] = nil
         stopDeckLink(id: entry.id)
+        stopNetworkCamera(id: entry.id)
     }
 
     func decklinkState(id: String) -> DeckLinkInputClient.State? {
@@ -335,6 +365,12 @@ final class VideoInputInventory {
         decklinkSources[id]?.stop()
         decklinkSources[id] = nil
         decklinkStates[id] = nil
+    }
+
+    private func stopNetworkCamera(id: String) {
+        networkSources[id]?.stop()
+        networkSources[id] = nil
+        networkStates[id] = nil
     }
 
     func startIfNeeded(engineID: String) {
@@ -450,6 +486,25 @@ final class VideoInputInventory {
             decklinkStates[entry.id] = .starting
             running.insert(entry.id)
             client.start()
+        case .network:
+            guard let address = CameraAddress(sourceId) else {
+                DiagnosticsStore.shared.note(
+                    "input.network", detail: "bad camera address \(sourceId): \(entry.name)")
+                return
+            }
+            let name = entry.name
+            let source = NetworkCameraSource(address: address) { state in
+                Task { @MainActor in
+                    DiagnosticsStore.shared.note("input.network", detail: "\(name): \(state)")
+                }
+            }
+            render.media.registerLiveSource(
+                id: entry.engineID,
+                latestFrame: { source.latestFrame() },
+                onStop: { source.stop() })
+            networkSources[entry.id] = source
+            networkStates[entry.id] = source.state
+            running.insert(entry.id)
         }
 
         render.media.setInputDelay(id: entry.engineID, frames: entry.delayFrames ?? 0)
@@ -556,6 +611,10 @@ final class VideoInputInventory {
                 let state = client.state
                 if decklinkStates[entry.id] != state { decklinkStates[entry.id] = state }
                 if case .receiving = state { connected.append(entry.id) }
+            case .network:
+                guard let state = networkSources[entry.id]?.state else { break }
+                if networkStates[entry.id] != state { networkStates[entry.id] = state }
+                if state.isReceiving { connected.append(entry.id) }
             case nil:
                 break
             }

@@ -190,6 +190,11 @@
           "name": "browserURL",
           "type": "string",
           "optional": true
+        },
+        {
+          "name": "cameraPreset",
+          "type": "int",
+          "optional": true
         }
       ]
     },
@@ -3305,7 +3310,8 @@
         "camera",
         "ndi",
         "web",
-        "decklink"
+        "decklink",
+        "network"
       ]
     },
     "SlideActionKind": {
