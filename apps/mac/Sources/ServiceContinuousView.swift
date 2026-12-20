@@ -165,6 +165,8 @@ struct ServiceContinuousPage: View, Equatable {
     @State private var livestreamPrompt: LivestreamPromptRequest?
     /// The presentation whose screens are being set, from its tags.
     @State private var presentationScreens: PresentationScreensTarget?
+    /// The item whose Actions panel is open from its header's bolt.
+    @State private var actionsTarget: PlanItemActionsTarget?
 
     /// The selection box dragged across the page, from any empty space.
     @State private var pageMarquee = PageMarquee()
@@ -348,6 +350,7 @@ struct ServiceContinuousPage: View, Equatable {
             }
             .sheet(item: $livestreamPrompt) { LivestreamPromptSheet(model: model, request: $0) }
             .sheet(item: $presentationScreens) { PresentationScreensSheet(model: model, presentationID: $0.id) }
+            .sheet(item: $actionsTarget) { PlanItemActionsSheet(model: model, serviceID: serviceID, itemID: $0.id) }
             .mediaCueSheets(model: model, state: mediaMenuState)
             // The page sits on the window's dark backdrop and paints no
             // background of its own, so it reads as dark whatever the Mac's
@@ -1114,6 +1117,7 @@ struct ServiceContinuousPage: View, Equatable {
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
                 leading()
+                actionsChip(item)
                 if let plan = try? model.service(serviceID), let tags = model.stageStreamTags(for: item, in: plan) {
                     // A presentation's tags open what it puts on each screen.
                     if item.itemKind == .presentation, !item.refId.isEmpty, !runOnly {
@@ -1140,6 +1144,29 @@ struct ServiceContinuousPage: View, Equatable {
         // (StickySection), not this header: stuck, the header sits at the
         // bottom of its section, and a jump up to the item landed there, a
         // grid's height short of its top.
+    }
+
+    /// Every item's actions, one bolt per item down the page: hover lists
+    /// them, a click opens the Actions panel. Neither selects the item or
+    /// sends anything out.
+    @ViewBuilder
+    private func actionsChip(_ item: ServiceItem) -> some View {
+        if PlanItemActions.carriesActions(item) {
+            let bolt = PlanItemActionsBolt(
+                model: model, item: item, timers: controls?.actionRouter?.timerChoices ?? [],
+                editable: !runOnly, chip: true)
+            if runOnly {
+                bolt
+            } else {
+                Button {
+                    DiagnosticsStore.shared.note("planPage.actionsBolt", detail: "\(item.id) \"\(item.name)\"")
+                    actionsTarget = PlanItemActionsTarget(id: item.id)
+                } label: {
+                    bolt
+                }
+                .buttonStyle(.plain)
+            }
+        }
     }
 
     private func activeArrangementName(

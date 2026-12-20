@@ -69,6 +69,10 @@ struct RunOrderList: View, Equatable {
 
     @State private var mediaMenuState = MediaCueMenuState()
 
+    /// The plan item whose Actions panel is open from its row's bolt.
+    @State private var actionsTarget: ActionsTarget?
+    private struct ActionsTarget: Identifiable { let id: String }
+
     /// The plan shell re-runs on every click (it reads the current item)
     /// and hands over new closures each time, so the list used to re-run
     /// with it, every row and menu. What it shows comes from these and its
@@ -205,6 +209,9 @@ struct RunOrderList: View, Equatable {
                 LibrarySearchSheet(model: model, serviceID: serviceID)
             }
             .mediaCueSheets(model: model, state: mediaMenuState)
+            .sheet(item: $actionsTarget) { target in
+                PlanItemActionsSheet(model: model, serviceID: serviceID, itemID: target.id)
+            }
         } else {
             ContentUnavailableView("Service not found", systemImage: "calendar.badge.exclamationmark")
         }
@@ -299,6 +306,7 @@ struct RunOrderList: View, Equatable {
             active: !runOnly, rowFrames: { [frames = marks.frames] in Array(frames.frames.values) },
             began: marqueeBegan, changed: marqueeChanged, ended: marqueeEnded,
             pressedRow: { rowPressed($0, $1, visible: visible) },
+            pressedControl: { boltPressed($0, visible: visible) },
             listening: { [shellPanel] in shellPanel?.panel.showsOpenFace ?? true })
         .inputRegion("run order")
         .overlay { ListMarqueeBand(rect: marqueeRect) }
@@ -330,6 +338,20 @@ struct RunOrderList: View, Equatable {
             DiagnosticsStore.shared.note(
                 "runOrder.click", detail: "\(id) \"\(name)\" already selected: jump back to it")
             onReselect()
+        }
+    }
+
+    /// A press on a row's Actions bolt opens its panel (when editing is
+    /// allowed) and is kept from the list either way, so the row isn't
+    /// selected and nothing goes live.
+    private func boltPressed(_ point: CGPoint, visible: [ServiceItem]) -> (() -> Void)? {
+        guard let id = marks.bolts.frames.first(where: { $0.value.contains(point) })?.key else { return nil }
+        let name = visible.first { $0.id == id }?.name ?? "-"
+        let open = !runOnly
+        return {
+            DiagnosticsStore.shared.note(
+                "runOrder.actionsBolt", detail: "\(id) \"\(name)\" \(open ? "opens its Actions" : "run-only: shown, not opened")")
+            if open { actionsTarget = ActionsTarget(id: id) }
         }
     }
 
@@ -578,6 +600,12 @@ struct RunOrderList: View, Equatable {
             if let service, let tags = model.stageStreamTags(for: item, in: service) {
                 StageStreamGlyph(tags: tags)
             }
+            if PlanItemActions.carriesActions(item) {
+                PlanItemActionsBolt(
+                    model: model, item: item, timers: controls?.actionRouter?.timerChoices ?? [],
+                    editable: !runOnly)
+                    .reportingGlobalFrame(id: item.id, into: marks.bolts)
+            }
             lightingBadges(item, position: position)
         }
         .overlay(RunOrderDropRing(itemID: item.id, marks: marks))
@@ -682,17 +710,10 @@ struct RunOrderList: View, Equatable {
 
     // MARK: Lighting cues and plan-item macros
 
-    /// A bolt when macros ride on the item, then the Prism scene it leaves
-    /// the lights on as a pill at the row's end (PlanCuePill).
+    /// The Prism scene the item leaves the lights on, as a pill at the
+    /// row's end (PlanCuePill). Its macros count in the row's Actions bolt.
     @ViewBuilder
     private func lightingBadges(_ item: ServiceItem, position: ServicePosition?) -> some View {
-        let macros = (item.actions ?? []).filter { !PrismScenes.isPrism($0) }
-        if !macros.isEmpty {
-            Image(systemName: "bolt.fill")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .help("Runs when it goes live: " + macros.map(macroName).joined(separator: ", "))
-        }
         let follows = PrismLink.shared.followsService
         if let cue = ServiceLighting.cue(for: item, position: position, model: model) {
             PlanCuePill(cue: cue, positionName: ServiceLighting.sceneName(for:), follows: follows)
@@ -833,10 +854,6 @@ struct RunOrderList: View, Equatable {
             guard let index = service.items.firstIndex(where: { $0.id == itemID }) else { return }
             service.items[index].actions = actions?.isEmpty == false ? actions : nil
         }
-    }
-
-    private func macroName(_ action: SlideAction) -> String {
-        action.comboId.flatMap { model.entry($0)?.name } ?? "Macro"
     }
 
     private func displayName(_ item: ServiceItem) -> String {
@@ -1618,6 +1635,9 @@ private struct PlanRowDrop: ViewModifier {
     var current: String?
     var dropTarget: String?
     let frames = RowFrameStore()
+    /// Each row's Actions bolt, so a press on one is taken before the list
+    /// selects the row.
+    let bolts = RowFrameStore()
 }
 
 /// Whether a plan row's item is live, asked by the views that show it.

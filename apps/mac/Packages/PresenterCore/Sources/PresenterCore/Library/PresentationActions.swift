@@ -107,4 +107,29 @@ public enum PresentationActions {
         }
         return counts
     }
+
+    /// One thing a slide does, for a read-only listing (the plan row's
+    /// hover summary).
+    public enum Entry: Equatable, Sendable {
+        case action(SlideAction)
+        case stageLayout(String)
+        case livestream(StreamDesign)
+        case camera(CameraSlides.Shot)
+    }
+
+    /// Every entry with the slide it's on (from 0), grouped as the panel's
+    /// filter groups them, in the order of `Category.allCases`, empty groups
+    /// left out.
+    public static func grouped(in presentation: Presentation) -> [(category: Category, entries: [(slide: Int, entry: Entry)])] {
+        var groups: [Category: [(slide: Int, entry: Entry)]] = [:]
+        for summary in summaries(of: presentation) {
+            if let layout = summary.stageLayoutID { groups[.stage, default: []].append((summary.index, .stageLayout(layout))) }
+            if let design = summary.streamDesign { groups[.livestream, default: []].append((summary.index, .livestream(design))) }
+            for shot in summary.cameraMoves { groups[.cameras, default: []].append((summary.index, .camera(shot))) }
+            for action in summary.actions { groups[category(of: action), default: []].append((summary.index, .action(action))) }
+        }
+        return Category.allCases.compactMap { category in
+            groups[category].map { (category, $0) }
+        }
+    }
 }
