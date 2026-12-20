@@ -35,15 +35,10 @@ struct PresentationTypeRulesForm: View {
     private struct Editing: Identifiable { let id: String }
 
     private func actions(for category: String) -> [SlideAction] {
-        model.slideBuilding.presentationTypeRules?.first { $0.category == category }?.actions ?? []
+        PresentationTypeActions.actions(for: category, model: model)
     }
 
     private func setActions(_ actions: [SlideAction], for category: String) {
-        model.updateSlideBuilding { settings in
-            var rules = settings.presentationTypeRules ?? []
-            rules.removeAll { $0.category == category }
-            if !actions.isEmpty { rules.append(PresentationTypeRule(category: category, actions: actions)) }
-            settings.presentationTypeRules = rules.isEmpty ? nil : rules
-        }
+        PresentationTypeActions.set(actions, for: category, model: model)
     }
 }
