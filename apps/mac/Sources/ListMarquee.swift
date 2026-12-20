@@ -9,11 +9,12 @@ extension View {
         changed: @escaping (CGRect) -> Void,
         ended: @escaping () -> Void,
         pressedRow: @escaping (CGPoint, NSEvent.ModifierFlags) -> (() -> Void)? = { _, _ in nil },
+        pressedControl: @escaping (CGPoint) -> (() -> Void)? = { _ in nil },
         listening: @escaping () -> Bool = { true }
     ) -> some View {
         listMarquee(
             active: active, rowFrames: { rowFrames }, began: began, changed: changed,
-            ended: ended, pressedRow: pressedRow, listening: listening)
+            ended: ended, pressedRow: pressedRow, pressedControl: pressedControl, listening: listening)
     }
 
     /// The row frames are asked for at each press, so a list can keep them
@@ -24,6 +25,7 @@ extension View {
         changed: @escaping (CGRect) -> Void,
         ended: @escaping () -> Void,
         pressedRow: @escaping (CGPoint, NSEvent.ModifierFlags) -> (() -> Void)? = { _, _ in nil },
+        pressedControl: @escaping (CGPoint) -> (() -> Void)? = { _ in nil },
         listening: @escaping () -> Bool = { true }
     ) -> some View {
         background {
@@ -32,7 +34,7 @@ extension View {
                     active: active, origin: proxy.frame(in: .global).origin,
                     rowFrames: rowFrames,
                     began: began, changed: changed, ended: ended, pressedRow: pressedRow,
-                    listening: listening)
+                    pressedControl: pressedControl, listening: listening)
             }
         }
     }
@@ -118,6 +120,10 @@ private struct ListMarqueeMonitor: NSViewRepresentable {
     let ended: () -> Void
 
     let pressedRow: (CGPoint, NSEvent.ModifierFlags) -> (() -> Void)?
+    /// A control in a row that must not select it (a plan row's Actions
+    /// bolt): its press is taken here, before the list sees it, and its
+    /// action runs instead.
+    let pressedControl: (CGPoint) -> (() -> Void)?
     /// Asked at each press: false while the list is in a folded panel,
     /// built but hidden, where the press belongs to whatever is under it.
     let listening: () -> Bool
@@ -139,6 +145,7 @@ private struct ListMarqueeMonitor: NSViewRepresentable {
         var changed: (CGRect) -> Void = { _ in }
         var ended: () -> Void = {}
         var pressedRow: (CGPoint, NSEvent.ModifierFlags) -> (() -> Void)? = { _, _ in nil }
+        var pressedControl: (CGPoint) -> (() -> Void)? = { _ in nil }
         var listening: () -> Bool = { true }
         weak var view: FlippedView?
 
@@ -173,6 +180,11 @@ private struct ListMarqueeMonitor: NSViewRepresentable {
                 let local = view.convert(event.locationInWindow, from: nil)
                 let point = local.applying(.init(translationX: origin.x, y: origin.y))
                 guard view.bounds.contains(local) else { return event }
+                if let control = pressedControl(point) {
+                    // Swallowed: no selection, drag or reselect for the row.
+                    runIfClick(control, pressedAt: NSEvent.mouseLocation)
+                    return nil
+                }
                 if rowFrames().contains(where: { $0.contains(point) }) {
                     if let click = pressedRow(point, event.modifierFlags) {
                         runIfClick(click, pressedAt: NSEvent.mouseLocation)
@@ -262,6 +274,7 @@ private struct ListMarqueeMonitor: NSViewRepresentable {
         coordinator.changed = changed
         coordinator.ended = ended
         coordinator.pressedRow = pressedRow
+        coordinator.pressedControl = pressedControl
         coordinator.listening = listening
 
         coordinator.install()

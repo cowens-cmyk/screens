@@ -39,6 +39,12 @@ struct PresentationActionsButton: View {
 /// nothing fires while editing.
 struct PresentationActionsSheet: View {
     let model: SlideEditorModel
+    /// Opened from a plan row: that item's own actions (its macros and
+    /// Prism cue), which run when the item goes live in this plan.
+    var planItem: PlanItemActionList? = nil
+    /// Opened from a plan row there's no editor behind the sheet: Show in
+    /// Editor opens one at the slide instead of selecting it.
+    var openSlideInEditor: ((String) -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
     @State private var filter: PresentationActions.Category?
@@ -54,6 +60,7 @@ struct PresentationActionsSheet: View {
             header
             Divider()
             Form {
+                if let planItem, filter == nil { planItemSection(planItem) }
                 wholePresentation
                 slideSections
             }
@@ -110,6 +117,20 @@ struct PresentationActionsSheet: View {
             .fixedSize()
         }
         .padding(16)
+    }
+
+    // MARK: Plan item
+
+    private func planItemSection(_ item: PlanItemActionList) -> some View {
+        Section {
+            ActionListEditor(model: appModel, actions: item.actions)
+        } header: {
+            Text("When \u{201C}\(item.name)\u{201D} goes live in this plan")
+        } footer: {
+            Text("These belong to the plan item, not the presentation: other plans using it don't run them.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 
     // MARK: Whole presentation
@@ -234,7 +255,14 @@ struct PresentationActionsSheet: View {
                     }
                 }
                 Divider()
-                Button("Show in Editor") { model.selectSlide(slide.id) }
+                Button("Show in Editor") {
+                    if let openSlideInEditor {
+                        dismiss()
+                        openSlideInEditor(slide.id)
+                    } else {
+                        model.selectSlide(slide.id)
+                    }
+                }
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
@@ -339,6 +367,15 @@ struct PresentationActionsSheet: View {
     }
 
     private func streamLabel(_ design: StreamDesign) -> String {
+        ActionWording.stream(design, model: appModel)
+    }
+}
+
+/// How the Actions panel and a plan row's hover summary word what a slide
+/// sets.
+@MainActor
+enum ActionWording {
+    static func stream(_ design: StreamDesign, model appModel: AppModel) -> String {
         if let image = design.lowerThirdImageID {
             return appModel.media(image)?.name ?? "Lower-Third Image"
         }
@@ -351,6 +388,15 @@ struct PresentationActionsSheet: View {
             let third = theme?.thirds.first { $0.id == design.slideId }
             return [theme?.name, third?.name].compactMap { $0 }.joined(separator: " › ")
         }
+    }
+
+    static func stageLayout(_ id: String, model: AppModel) -> String {
+        id == StageLayouts.audienceID ? "Audience Screen" : (model.entry(id)?.name ?? "Missing layout")
+    }
+
+    static func camera(_ shot: CameraSlides.Shot) -> String {
+        let name = VideoInputInventory.shared.entry(id: shot.inputID)?.name ?? "Camera"
+        return shot.preset.map { "\(name) to preset \($0)" } ?? name
     }
 }
 

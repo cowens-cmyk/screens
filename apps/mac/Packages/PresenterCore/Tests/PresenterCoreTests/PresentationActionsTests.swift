@@ -68,4 +68,21 @@ import Testing
         #expect(summary.retired.map(\.kind) == [.fireOverlay])
         #expect(summary.count == 2)
     }
+
+    @Test func theHoverSummaryGroupsInFilterOrder() {
+        var first = Slide(id: "a", name: "Welcome", objects: [])
+        first.actions = [action(.timerStart), action(.midiOut) { $0.midiDeviceId = PrismScenes.deviceID }]
+        first.stageLayoutId = "layout"
+        var camera = CameraSlides.slide(.init(inputID: "camera-10.1.2.41", preset: 5), camera: "Camera 2")
+        camera.streamDesign = StreamDesign(category: "", mode: .clear)
+        let groups = PresentationActions.grouped(in: deck([first, Slide(id: "b", name: "Plain", objects: []), camera]))
+        #expect(groups.map(\.category) == [.stage, .livestream, .timers, .lighting, .cameras])
+        #expect(groups.first { $0.category == .stage }?.entries.map(\.slide) == [0])
+        #expect(groups.first { $0.category == .cameras }?.entries.map(\.slide) == [2])
+        #expect(groups.first { $0.category == .stage }?.entries.first?.entry == .stageLayout("layout"))
+        // Every entry is listed once: the groups add up to the count.
+        let total = groups.reduce(0) { $0 + $1.entries.count }
+        #expect(total == PresentationActions.count(in: deck([first, camera])))
+        #expect(PresentationActions.grouped(in: deck([])).isEmpty)
+    }
 }
