@@ -2361,6 +2361,44 @@ final class SlideEditorModel {
         updateSlide(slideID) { $0.actions = actions.isEmpty ? nil : actions }
     }
 
+    // The toolbar's Actions panel edits any slide of the presentation, not
+    // only the selected one. Each change is one undo step, as in the
+    // inspector.
+
+    func setActions(_ actions: [SlideAction], onSlide slideID: String) {
+        updateSlide(slideID) { $0.actions = actions.isEmpty ? nil : actions }
+    }
+
+    func setStageLayout(_ layoutID: String?, onSlide slideID: String) {
+        updateSlide(slideID) { $0.stageLayoutId = (layoutID ?? "").isEmpty ? nil : layoutID }
+    }
+
+    func setStreamDesign(_ design: StreamDesign?, onSlide slideID: String) {
+        updateSlide(slideID) { $0.streamDesign = design }
+    }
+
+    /// The preset a camera goes to before this slide goes up; nil shows the
+    /// camera where it is. A slide still named for its camera and preset
+    /// ("CAMERA 2 · PRESET 5") takes the new number.
+    func setCameraPreset(_ preset: Int?, inputID: String, cameraName: String?, onSlide slideID: String) {
+        let preset = preset.map { min(max($0, 0), 254) }
+        updateSlide(slideID) { slide in
+            let old = CameraSlides.shots(on: slide).first { $0.inputID == inputID }?.preset
+            for index in slide.objects.indices where slide.objects[index].fill?.liveInputId == inputID {
+                slide.objects[index].fill?.cameraPreset = preset
+            }
+            if let cameraName, slide.name == CameraSlides.name(camera: cameraName, preset: old) {
+                slide.name = CameraSlides.name(camera: cameraName, preset: preset)
+            }
+        }
+    }
+
+    /// The stage layout for the whole presentation; nil follows the stage
+    /// display's mode.
+    func setPresentationStageLayout(_ layoutID: String?) {
+        updateDocument { $0.stageLayoutId = (layoutID ?? "").isEmpty ? nil : layoutID }
+    }
+
     func setAutoAdvance(_ advance: AutoAdvance?) {
         guard let slideID = selectedSlideID else { return }
         updateSlide(slideID) { $0.autoAdvance = advance }

@@ -2618,7 +2618,7 @@ func slideActionLabel(
     case .fireAlert: "Fire Alert: \(entryName(action.alertId))"
     case .dismissAlert: "Dismiss Alert"
     case .timerStart: "Start Timer: \(timerName(action.timerId))"
-    case .timerPause: "Pause Timer: \(timerName(action.timerId))"
+    case .timerPause: "Stop Timer: \(timerName(action.timerId))"
     case .timerReset: "Reset Timer: \(timerName(action.timerId))"
     case .timerConfigure:
         "Configure Timer: \(timerName(action.timerId))\(configureDetail(action))"

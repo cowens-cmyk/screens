@@ -50,6 +50,7 @@ struct SlideEditorView: View {
     @State private var renameSectionName = ""
     @State private var showingArrangement = false
     @State private var showingReflow = false
+    @State private var showingActions = false
     /// A slide's right-click › Edit Chords….
     @State private var chordsSlideTarget: QuickEditTarget?
 
@@ -229,6 +230,9 @@ struct SlideEditorView: View {
         }
         .sheet(isPresented: $showingReflow) {
             ReflowSheet(model: model)
+        }
+        .sheet(isPresented: $showingActions) {
+            PresentationActionsSheet(model: model)
         }
 
         .sheet(item: Binding(get: { model.livestreamPrompt }, set: { model.livestreamPrompt = $0 })) {
@@ -1207,6 +1211,7 @@ struct SlideEditorView: View {
                 addObjectTools(model)
                 Spacer()
                 chordsToggle(model)
+                actionsTool(model)
                 presentationTools(model)
                 undoRedoTools(model)
                 Spacer(minLength: 8)
@@ -1216,6 +1221,7 @@ struct SlideEditorView: View {
                 addObjectTools(model)
                 Spacer()
                 chordsToggle(model)
+                actionsTool(model)
                 presentationMenu(model)
                 undoRedoTools(model)
                 Spacer(minLength: 8)
@@ -1361,6 +1367,16 @@ struct SlideEditorView: View {
         }
     }
 
+    /// Every action in the presentation: stage display, livestream and
+    /// lower thirds, timers, lighting, cameras and the rest, edited in one
+    /// sheet. Kept in both toolbar widths so it never hides in a menu.
+    @ViewBuilder
+    private func actionsTool(_ model: SlideEditorModel) -> some View {
+        if !model.isThemeEditor, !model.isSingleComposition {
+            PresentationActionsButton(model: model, showing: $showingActions)
+        }
+    }
+
     @ViewBuilder
     private func chordsToggle(_ model: SlideEditorModel) -> some View {
         if !model.isThemeEditor, !model.isSingleComposition {
@@ -1381,6 +1397,7 @@ struct SlideEditorView: View {
                 Button("Reflow…") { showingReflow = true }
                 Button("Arrangement…") { showingArrangement = true }
                 Button("Chord Chart…") { openChordsWindow(model.presentation.id) }
+                Button("Actions…") { showingActions = true }
                 Divider()
                 Menu("Theme") { themeItems(model) }
                 if !model.presentation.themeId.isEmpty {

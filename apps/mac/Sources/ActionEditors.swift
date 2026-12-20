@@ -14,7 +14,7 @@ extension SlideActionKind {
         case .fireAlert: "Fire Alert"
         case .dismissAlert: "Dismiss Alert"
         case .timerStart: "Start Timer"
-        case .timerPause: "Pause Timer"
+        case .timerPause: "Stop Timer"
         case .timerReset: "Reset Timer"
         case .timerConfigure: "Set Timer"
         case .midiOut: "MIDI Out"
@@ -696,7 +696,7 @@ struct AddActionMenuItems: View {
                 ForEach(timers, id: \.id) { timer in
                     Menu(timer.name) {
                         Button("Start") { add(make(.timerStart) { $0.timerId = timer.id }) }
-                        Button("Pause") { add(make(.timerPause) { $0.timerId = timer.id }) }
+                        Button("Stop") { add(make(.timerPause) { $0.timerId = timer.id }) }
                         Button("Reset") { add(make(.timerReset) { $0.timerId = timer.id }) }
                         Menu("Set To") {
                             ForEach(Self.timerMinuteChoices, id: \.self) { minutes in
