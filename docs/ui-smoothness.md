@@ -459,6 +459,13 @@ down the whole page and back at ~3600 pt/s, plan picks.
   stretches over 33 ms did not drop (36-49 to 45-51). What is left is spread
   over SwiftUI's updates, layout and hit-testing with no one large part; the
   longest stretches are rows being built once a flick stops.
+- **With song sections** (order pills under each title; a library built with
+  `MXU_PERF_SONGS=1`), the one-minute run, two rounds each, down / up:
+  0.45.68 79% / 77-78% busy, 0.45.69 86-87% / 88-89%, 0.45.69 with the
+  shield 50% / 49%; frames over 50 ms 35-36 / 37-40, 56 / 48-61, 7-10 /
+  8-11; longest stretch 618-740 / 590-676, 804-1275 / 921-946, 146 /
+  160-196 ms. So 0.45.69 made this scroll heavier on its own (which of its
+  changes was not traced), and the shield more than wins it back.
 - **Looked at and not the cause** of the stop-and-go lag, each switched off
   in a trial build (one run each): the stuck header with its glass and
   springs (down 18.4 to 17.0 s of work, up 18.0 to 17.7) and the plan
