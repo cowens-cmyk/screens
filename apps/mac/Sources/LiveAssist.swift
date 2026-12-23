@@ -601,17 +601,18 @@ final class LiveAssist {
 
     private func follow(_ text: String, isFinal: Bool) {
         // Only a followed song that's live: never a deck, never anything else.
-        guard let controls, let live = controls.state.liveSlide, let presentation = live.presentation,
+        guard let controls, let live = controls.state.liveSlide,
+              let (presentation, arrangementId) = controls.liveDeck,
               Self.isSong(presentation), isFollowing(presentation.id)
         else {
             if follower != nil { clearSuggestion() }
             return
         }
-        let slides = SlideSceneBuilder.arrangedSlides(for: presentation, arrangementId: live.arrangementId)
+        let slides = SlideSceneBuilder.arrangedSlides(for: presentation, arrangementId: arrangementId)
         let texts = slides.map { ConfidenceSceneBuilder.lyricText(for: $0) }
         let occurrence = controls.liveOccurrence ?? slides.firstIndex { $0.id == live.slide.id } ?? 0
         let contextID = controls.liveContextID
-        let key = "\(presentation.id)|\(live.arrangementId ?? "")|\(texts.hashValue)"
+        let key = "\(presentation.id)|\(arrangementId ?? "")|\(texts.hashValue)"
         let signature = "\(contextID ?? "")|\(occurrence)|\(live.slide.id)"
         if key != followerKey || follower == nil {
             followerKey = key
@@ -660,7 +661,7 @@ final class LiveAssist {
         self.follower?.liveChanged(to: decision.slideIndex)
         suggestion = nil
         controls.fire(
-            slide: slides[decision.slideIndex], in: presentation, arrangementId: live.arrangementId,
+            slide: slides[decision.slideIndex], in: presentation, arrangementId: arrangementId,
             contextID: contextID, occurrence: decision.slideIndex)
         DiagnosticsStore.shared.note(
             "liveAssist.follow.advance",

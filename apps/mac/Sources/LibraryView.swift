@@ -757,7 +757,7 @@ struct LibrarySidebar: View {
     private func handleDrop(_ payloads: [String], into path: [String]) -> Bool {
         let destination = realPath(path)
         var handled = false
-        for payload in payloads where !payload.isEmpty {
+        for payload in payloads.flatMap(MediaDrag.ids(in:)) {
             if let folder = TeamDriveLogic.parseFolderPayload(payload, fallback: shownArea) {
                 guard !isUnfiled(path) else { continue }
                 model.moveFolder(in: model.selectedSection, from: folder.path, into: destination)
@@ -953,8 +953,9 @@ struct LibrarySidebar: View {
         let addable = batch.filter { [.presentation, .media, .audio].contains($0.kind) }
         if !addable.isEmpty {
             Button("Add \(addable.count) to Service") {
-                for entry in addable { model.addToCurrentService(entry) }
+                model.addToCurrentService(addable)
             }
+            .disabled(addable.count > MediaDrag.most)
             Divider()
         }
         let tracks = batch.filter { $0.kind == .media || $0.kind == .audio }

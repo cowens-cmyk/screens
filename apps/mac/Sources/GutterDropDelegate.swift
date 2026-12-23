@@ -90,13 +90,18 @@ struct GutterDropDelegate: DropDelegate {
     private var insertZone: CGFloat { 26 }
 
     private func isInsert(_ info: DropInfo) -> Bool {
-        info.location.x < insertZone
+        // Several tiles from the media bin always go in beside, never onto.
+        info.location.x < insertZone || isMediaGroup
+    }
+
+    private var isMediaGroup: Bool {
+        MediaDrag.isGroup(NSPasteboard(name: .drag).string(forType: .string))
     }
 
     /// Where media lands on a slide grid's tile: before, onto or after it.
     /// Nil everywhere else, where the old strip and halves still decide.
     private func mediaTarget(_ info: DropInfo) -> SlideDropPlacement.Target? {
-        guard let tileWidth, mediaAfter != nil || filesAfter != nil, !insertOnly, !isReorder else { return nil }
+        guard let tileWidth, mediaAfter != nil || filesAfter != nil, !insertOnly, !isReorder, !isMediaGroup else { return nil }
         if !info.hasItemsConforming(to: [.fileURL]), let goesBeside,
            let text = NSPasteboard(name: .drag).string(forType: .string), !goesBeside(text) {
             return .onto(0)
@@ -259,8 +264,9 @@ struct DraggedPayload {
 ///
 /// On a tile: a slide goes before or after it by the half it is over; a
 /// picture, a video or files go before, onto or after it; anything else (a
-/// macro, a track) goes onto it. Around the tiles: a picture, a video or a
-/// slide goes in beside the nearest tile, and nothing else is taken.
+/// macro, a track) goes onto it. Several tiles from the media bin go in
+/// before or after it. Around the tiles: a picture, a video or a slide goes
+/// in beside the nearest tile, and nothing else is taken.
 struct SlideGridDropDelegate: DropDelegate {
     let enabled: Bool
     /// The tile under a point in the grid's own space.
@@ -284,7 +290,9 @@ struct SlideGridDropDelegate: DropDelegate {
 
     private func dragged(_ info: DropInfo) -> SlideDropPlacement.Dragged {
         let text = draggedText
-        if GutterDropDelegate.forcesInsert(payload: text) { return .slide }
+        // Several tiles from the media bin land as a slide does: before or
+        // after the tile, by the half they're over.
+        if GutterDropDelegate.forcesInsert(payload: text) || MediaDrag.isGroup(text) { return .slide }
         if !info.hasItemsConforming(to: [.fileURL]), let text, !goesBeside(text) { return .other }
         return .media
     }

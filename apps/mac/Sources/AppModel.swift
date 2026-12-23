@@ -843,6 +843,36 @@ final class AppModel {
         file(entry, folder: folder, area: area(entry.kind, entry.id))
     }
 
+    /// Several at once, as one change that one ⌘Z takes back.
+    func moveToFolder(_ entries: [LibraryIndex.Entry], folder: String?) {
+        let moving = entries.filter { ($0.subkind ?? "") != (folder ?? "") }
+        let there = moving.compactMap { refile($0, folder: folder, area: area($0.kind, $0.id)) }
+        let back = moving.compactMap { refile($0, folder: $0.subkind, area: area($0.kind, $0.id)) }
+        guard !there.isEmpty else { return }
+        // Filing one can move it in front of the slides or behind them (see
+        // file below); undo puts back what it was.
+        let layers = moving.filter { $0.kind == .media }.compactMap { entry in
+            media(entry.id).map { (entry.id, $0.classification) }
+        }
+        file(there)
+        moveUndo.registerMove(
+            label: there.count == 1 ? "Move to Category" : "Move \(there.count) Items",
+            undo: { [weak self] in
+                guard let self else { return false }
+                file(back)
+                for (id, layer) in layers {
+                    guard let now = media(id)?.classification, now != layer else { continue }
+                    updateMedia(id) { $0.classification = layer }
+                }
+                return true
+            },
+            redo: { [weak self] in
+                guard let self else { return false }
+                file(there)
+                return true
+            })
+    }
+
     func file(_ entry: LibraryIndex.Entry, folder: String?, area: LibraryArea) {
         if let refile = refile(entry, folder: folder, area: area) {
             file([refile])
@@ -919,7 +949,7 @@ final class AppModel {
         guard let list = try? playlist(playlistID) else { return false }
         let accepted: PlaylistRefKind = (list.playlistKind ?? .audio) == .media ? .media : .audio
         var changed = false
-        for payload in payloads {
+        for payload in payloads.flatMap(MediaDrag.ids(in:)) {
             if payload.hasPrefix("pltrk::") {
                 let parts = payload.components(separatedBy: "::")
                 guard parts.count == 3, parts[1] == playlistID else { continue }
@@ -1336,10 +1366,7 @@ final class AppModel {
     @discardableResult
     func addServiceItem(_ serviceID: String, refID: String, at index: Int? = nil) -> String? {
         guard let ref = libraryEntry(refID),
-              let kind: ServiceItemKind = ref.kind == .presentation ? .presentation
-                  : ref.kind == .media ? .media
-                  : ref.kind == .audio ? .audio
-                  : ref.kind == .playlist ? .playlist : nil
+              let kind = Self.itemKind(for: ref)
         else { return nil }
         let item = ServiceItem(id: UUID().uuidString, itemKind: kind, name: ref.name, refId: refID)
         updateService(serviceID) { service in
@@ -1351,6 +1378,46 @@ final class AppModel {
         }
         markUsed(refID)
         return item.id
+    }
+
+    /// Several at once, in this order and as one change that one ⌘Z takes
+    /// back: before the item given, else at the end.
+    func addServiceItems(_ serviceID: String, refIDs: [String], beforeItemID: String? = nil) {
+        let items = refIDs.compactMap { refID in
+            libraryEntry(refID).flatMap { ref in
+                Self.itemKind(for: ref).map {
+                    ServiceItem(id: UUID().uuidString, itemKind: $0, name: ref.name, refId: refID)
+                }
+            }
+        }
+        guard !items.isEmpty else { return }
+        let before = (try? service(serviceID))?.items ?? []
+        updateService(serviceID) { service in
+            let index = beforeItemID.flatMap { id in service.items.firstIndex { $0.id == id } }
+            service.items.insert(contentsOf: items, at: index ?? service.items.count)
+        }
+        if let after = (try? service(serviceID))?.items,
+           let insertion = ListInsertion(before: before, after: after, id: \.id) {
+            moveUndo.registerInsertion(
+                label: items.count == 1 ? "Add to Plan" : "Add \(items.count) Items", insertion: insertion
+            ) { [weak self] change in
+                guard let self, libraryEntry(serviceID) != nil else { return false }
+                updateService(serviceID) { change(&$0.items) }
+                return true
+            }
+        }
+        items.forEach { markUsed($0.refId) }
+    }
+
+    /// What a library entry is in a plan; nil for what can't be in one.
+    private static func itemKind(for entry: LibraryIndex.Entry) -> ServiceItemKind? {
+        switch entry.kind {
+        case .presentation: .presentation
+        case .media: .media
+        case .audio: .audio
+        case .playlist: .playlist
+        default: nil
+        }
     }
 
     func addServiceHeader(_ serviceID: String, name: String) {
@@ -1407,6 +1474,11 @@ final class AppModel {
     func addToCurrentService(_ entry: LibraryIndex.Entry) {
         guard let serviceID = currentServiceID else { return }
         addServiceItem(serviceID, refID: entry.id)
+    }
+
+    func addToCurrentService(_ entries: [LibraryIndex.Entry]) {
+        guard let serviceID = currentServiceID else { return }
+        addServiceItems(serviceID, refIDs: entries.map(\.id))
     }
 
     func setServiceHeaderColor(_ serviceID: String, itemID: String, colorHex: String?) {
@@ -1859,6 +1931,36 @@ final class AppModel {
             presentation.arrangements![index] = ShepherdArrangementSync.editedByHand(
                 presentation.arrangements![index], before: before)
         }
+    }
+
+    /// The first change to a song that plays its plain slide order: makes an
+    /// arrangement of `order` and has `select` play it. Undo (⌘Z) puts the
+    /// slide order back and takes the arrangement out again.
+    @discardableResult
+    func startSongOrder(
+        _ order: [String], for presentation: Presentation, label: String, select: @escaping (String?) -> Void
+    ) -> String? {
+        // An empty order plays every slide, not none.
+        guard !order.isEmpty, let made = SongOrderEdit.firstChange(to: order, in: presentation) else { return nil }
+        let presentationID = presentation.id
+        let makesDefault = presentation.arrangements?.isEmpty != false && presentation.defaultArrangementId == nil
+        let add = { [weak self] () -> Bool in
+            guard let self else { return false }
+            updatePresentation(presentationID) { song in
+                song.arrangements = (song.arrangements ?? []) + [made]
+                if makesDefault { song.defaultArrangementId = made.id }
+            }
+            select(made.id)
+            return true
+        }
+        _ = add()
+        moveUndo.registerMove(label: label, undo: { [weak self] in
+            guard let self else { return false }
+            select(nil)
+            deleteArrangement(presentationID, arrangementID: made.id)
+            return true
+        }, redo: add)
+        return made.id
     }
 
     func deleteArrangement(_ presentationID: String, arrangementID: String) {

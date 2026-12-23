@@ -8,9 +8,9 @@ import SwiftUI
 /// it, click its × to take it out. Every change can be undone
 /// with ⌘Z.
 ///
-/// It edits the arrangement the plan item plays (else the song's default
-/// one); a song with none gets one, starting from the order its slides
-/// are in, and the plan item is set to it.
+/// It edits the order the plan item plays. An item on "Default" (the
+/// order the slides are in), and a song with no arrangement, get a new one
+/// with the first change, and the plan item is set to it.
 struct SongOrderEditor: View {
     let model: AppModel
     let presentationID: String
@@ -29,6 +29,8 @@ struct SongOrderEditor: View {
     private var arrangement: Arrangement? {
         guard let presentation else { return nil }
         let arrangements = presentation.arrangements ?? []
+        if planItem != nil, createdID == nil, arrangementID?.isEmpty != false,
+           SongOrderEdit.editableBaseOrder(of: presentation) != nil { return nil }
         for id in [createdID, arrangementID, presentation.defaultArrangementId].compactMap({ $0 }) {
             if let found = arrangements.first(where: { $0.id == id }) { return found }
         }
@@ -46,7 +48,7 @@ struct SongOrderEditor: View {
                 Text("Sections").font(.headline)
                 Text("Drag a section into the order below, or click it to add it at the end.")
                     .font(.caption).foregroundStyle(.secondary)
-                WrapLayout(spacing: 6, lineSpacing: 6) {
+                WrapLayout(spacing: PillSize.gap, lineSpacing: PillSize.gap) {
                     ForEach(sections) { section in
                         chip(section.name, section: section)
                             .onTapGesture { change { SongOrderEdit.inserting(section.id, before: nil, in: $0) } }
@@ -73,7 +75,7 @@ struct SongOrderEditor: View {
                 }
                 Text("Drag to move. Click × to take a section out; right-click for more. ⌘Z undoes.")
                     .font(.caption).foregroundStyle(.secondary)
-                WrapLayout(spacing: 6, lineSpacing: 6) {
+                WrapLayout(spacing: PillSize.gap, lineSpacing: PillSize.gap) {
                     ForEach(Array(order.enumerated()), id: \.offset) { index, sectionID in
                         orderChip(index: index, sectionID: sectionID)
                     }
@@ -103,25 +105,25 @@ struct SongOrderEditor: View {
     /// pointer moved onto it. Right-click has the same and more.
     private func orderChip(index: Int, sectionID: String) -> some View {
         let section = sections.first { $0.id == sectionID }
-        return chip(section?.name ?? "Deleted Section", section: section, trailingRoom: 16)
+        return chip(section?.name ?? "Deleted Section", section: section, trailingRoom: PillSize.remove - 13)
             .overlay(alignment: .trailing) {
                 Button {
                     change { SongOrderEdit.removing(at: index, in: $0) }
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 12))
+                        .font(.system(size: 16, weight: .semibold))
                         .symbolRenderingMode(.palette)
                         .foregroundStyle(.white, hovered == index ? Color.red : Color.secondary)
-                        .frame(width: 18, height: 18)
-                        .contentShape(Circle())
+                        .frame(width: PillSize.remove, height: PillSize.height)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .padding(.trailing, 3)
                 .help("Take this out of the order (⌘Z undoes)")
             }
             .overlay(alignment: .leading) {
                 if dropBefore == index {
-                    Capsule().fill(Color.accentColor).frame(width: 3, height: 20).offset(x: -5)
+                    Capsule().fill(Color.accentColor).frame(width: PillSize.bar, height: PillSize.height)
+                        .offset(x: -(PillSize.gap + PillSize.bar) / 2)
                 }
             }
             .onHover { inside in
@@ -148,11 +150,11 @@ struct SongOrderEditor: View {
     private func chip(_ name: String, section: PresentationSection?, trailingRoom: CGFloat = 0) -> some View {
         let fill = section?.resolvedColorHex(paletteColors: model.groupColors).flatMap(GroupColor.color)
         return Text(name)
-            .font(.system(size: 12, weight: .medium))
+            .font(.system(size: 14, weight: .medium))
             .lineLimit(1)
-            .padding(.leading, 10)
-            .padding(.trailing, 10 + trailingRoom)
-            .padding(.vertical, 5)
+            .padding(.leading, 13)
+            .padding(.trailing, 13 + trailingRoom)
+            .frame(height: PillSize.height)
             .background((fill ?? .secondary).opacity(0.25), in: Capsule())
             .overlay(Capsule().strokeBorder((fill ?? .secondary).opacity(0.6), lineWidth: 1))
             .contentShape(Capsule())
@@ -192,6 +194,7 @@ struct SongOrderEditor: View {
         let before = order
         let after = edit(before)
         guard after != before else { return }
+        guard arrangement != nil else { return start(after) }
         write(after)
         model.moveUndo.registerMove(
             label: "Song Order",
@@ -200,20 +203,19 @@ struct SongOrderEditor: View {
     }
 
     private func write(_ ids: [String]) {
-        if let arrangement {
-            model.updateArrangement(presentationID, arrangementID: arrangement.id) { $0.sectionIds = ids }
-            return
-        }
-        // The song's first arrangement: the default, and the plan item's.
-        let id = UUID().uuidString
-        createdID = id
-        let made = Arrangement(id: id, name: "Default", sectionIds: ids)
-        model.updatePresentation(presentationID) { song in
-            song.arrangements = (song.arrangements ?? []) + [made]
-            if song.defaultArrangementId == nil { song.defaultArrangementId = id }
-        }
-        if let planItem {
-            model.setServiceItemArrangement(planItem.serviceID, itemID: planItem.itemID, arrangementID: id)
+        guard let arrangement else { return }
+        model.updateArrangement(presentationID, arrangementID: arrangement.id) { $0.sectionIds = ids }
+    }
+
+    /// The first change to the plain slide order: the song's new
+    /// arrangement, and the plan item's.
+    private func start(_ ids: [String]) {
+        guard let presentation else { return }
+        model.startSongOrder(ids, for: presentation, label: "Song Order") { id in
+            createdID = id
+            if let planItem {
+                model.setServiceItemArrangement(planItem.serviceID, itemID: planItem.itemID, arrangementID: id)
+            }
         }
     }
 }
@@ -237,6 +239,6 @@ struct SongOrderSheet: View {
             }
         }
         .padding(20)
-        .frame(width: 560)
+        .frame(width: 720)
     }
 }

@@ -44,6 +44,7 @@ struct PresentGridView: View {
                     )
                 } else {
                     previewArrangementID = newValue
+                    controls?.liveOrderChosen(newValue, contextID: fireContext)
                 }
             }
         )
@@ -426,6 +427,9 @@ private struct SlideClipboardKeyMonitor: NSViewRepresentable {
         }
 
         private func verb(for event: NSEvent) -> SlideClipboardRequests.Verb? {
+            // After a click in the media bin, Delete and ⌘A are for its tiles.
+            nonisolated(unsafe) let pressed = event
+            if MainActor.assumeIsolated({ MediaBinKeys.takes(pressed) }) { return nil }
             let typing = event.window?.firstResponder is NSText || TopBarSearch.blocks(event.window)
             if let window = view?.window, event.window === window, window.isKeyWindow,
                window.attachedSheet == nil, !typing, deletes,
@@ -1827,6 +1831,7 @@ struct SlideGridBody: View {
         guard !runOnly, slides.indices.contains(hit.index) else { return false }
         let index = hit.index
         let slide = slides[index]
+        if let text = payload.text, MediaDrag.isGroup(text) { return dropText(text, at: place) }
         if let text = payload.text, GutterDropDelegate.forcesInsert(payload: text) {
             // A slide dragged here goes after the tile from its far half,
             // before it from its near half.
@@ -2021,8 +2026,8 @@ struct SlideGridBody: View {
                 return false
             }
         }
-        guard !payload.contains("::"), model.media(payload) != nil else { return false }
-        return insertMediaSlides(mediaIDs: [payload], at: place)
+        let ids = MediaDrag.ids(in: payload).filter { model.media($0) != nil }
+        return !ids.isEmpty && insertMediaSlides(mediaIDs: ids, at: place)
     }
 
     /// What the space around the tiles takes: pictures and videos from the
@@ -2031,7 +2036,7 @@ struct SlideGridBody: View {
         if !payload.files.isEmpty { return payload.files.contains(where: MediaSlideBuilder.makesSlides) }
         guard let text = payload.text else { return false }
         if SlideBulkEdit.draggedSlide(in: text) != nil { return true }
-        return !text.contains("::") && model.media(text) != nil
+        return MediaDrag.ids(in: text).contains { model.media($0) != nil }
     }
 
     /// New slides from pictures or videos at a place in the grid, then the

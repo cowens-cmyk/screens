@@ -30,6 +30,9 @@ import Testing
             .moves(["alertVisible"]),  
             .quiet("the linked-text clock re-applies the live scene; apply() writes state only on a change"),
         ],
+        "LocalAPIController.swift": [
+            .quiet("a burst of library writes folds into one lighting answer; it runs only while one is owed and writes no view state"),
+        ],
         "MonitorsPanel.swift": [.quiet("the 1 Hz stream badge writes coverage only when it changes")],
         "StageDisplay.swift": [.quiet("the 4 Hz stage video badge writes its flag only when it changes")],
         "ATEMLink.swift": [.quiet("the 25 Hz stream follow writes coverage only when it changes")],

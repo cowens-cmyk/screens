@@ -83,7 +83,9 @@ struct MediaLibraryView: View {
     @HotDefault("mediaLibrary.tileWidth") private var tileWidth = 180.0
 
     @State private var searchText = ""
-    @State private var selectedID: String?
+    /// The selected tiles, read only by the tiles and the bar under them.
+    @State private var selector = MediaBinSelector()
+    @FocusState private var searching: Bool
     /// The tile under the pointer and the one previewing, read only by the
     /// tiles: as `@State` here every pointer move over the grid re-ran the
     /// whole bin, its sorting and filtering included.
@@ -91,7 +93,7 @@ struct MediaLibraryView: View {
     @State private var dropTarget: String?
     @State private var renameTarget: LibraryIndex.Entry?
     @State private var renameText = ""
-    @State private var deleteTarget: LibraryIndex.Entry?
+    @State private var deleteTargets: [LibraryIndex.Entry] = []
     @State private var deleteUsedCount = 0
     @State private var settingsTarget: MediaSettingsTarget?
     @State private var picked: [String] = []
@@ -101,7 +103,7 @@ struct MediaLibraryView: View {
     @State private var packRenameText = ""
     @State private var packDeleteTarget: BackgroundPacks.Pack?
     @State private var packDeleteUsedCount = 0
-    @State private var newPackTarget: LibraryIndex.Entry?
+    @State private var newPackTargets: [LibraryIndex.Entry] = []
     @State private var newPackText = ""
     /// New Category… (an empty definition) or Edit Category….
     @State private var categoryEditor: CategoryEditorTarget?
@@ -204,15 +206,16 @@ struct MediaLibraryView: View {
             Button("Cancel", role: .cancel) { renameTarget = nil }
         }
         .confirmationDialog(
-            "Delete \u{201C}\(deleteTarget?.name ?? "")\u{201D}?",
-            isPresented: Binding(get: { deleteTarget != nil }, set: { if !$0 { deleteTarget = nil } }),
+            deleteTargets.count > 1
+                ? "Delete \(deleteTargets.count) items?" : "Delete \u{201C}\(deleteTargets.first?.name ?? "")\u{201D}?",
+            isPresented: Binding(get: { !deleteTargets.isEmpty }, set: { if !$0 { deleteTargets = [] } }),
             titleVisibility: .visible
         ) {
-            Button("Delete", role: .destructive) {
-                if let deleteTarget { model.delete(deleteTarget) }
-                deleteTarget = nil
+            Button(deleteTargets.count > 1 ? "Delete \(deleteTargets.count) Items" : "Delete", role: .destructive) {
+                model.delete(deleteTargets)
+                deleteTargets = []
             }
-            Button("Cancel", role: .cancel) { deleteTarget = nil }
+            Button("Cancel", role: .cancel) { deleteTargets = [] }
         } message: {
             if deleteUsedCount > 0 {
                 Text("Used in \(deleteUsedCount) place\(deleteUsedCount == 1 ? "" : "s"). Each shows a missing-media warning until the file is restored or replaced. This can't be undone.")
@@ -233,13 +236,13 @@ struct MediaLibraryView: View {
         } message: {
             Text("A pack with the same name joins this one.")
         }
-        .alert("New Pack", isPresented: Binding(get: { newPackTarget != nil }, set: { if !$0 { newPackTarget = nil } })) {
+        .alert("New Pack", isPresented: Binding(get: { !newPackTargets.isEmpty }, set: { if !$0 { newPackTargets = [] } })) {
             TextField("Name", text: $newPackText)
             Button("Create") {
-                if let newPackTarget { makePack(named: newPackText, with: newPackTarget) }
-                newPackTarget = nil
+                makePack(named: newPackText, with: newPackTargets)
+                newPackTargets = []
             }
-            Button("Cancel", role: .cancel) { newPackTarget = nil }
+            Button("Cancel", role: .cancel) { newPackTargets = [] }
         }
         .confirmationDialog(
             "Delete the \u{201C}\(packDeleteTarget?.name ?? "")\u{201D} pack?",
@@ -326,7 +329,7 @@ struct MediaLibraryView: View {
     private func categoryRow(_ row: Shown, count: Int, glyph: String) -> some View {
         Button {
             shownRaw = row.rawValue
-            selectedID = nil
+            selector.clear()
             openPackName = nil
         } label: {
             HStack(spacing: 8) {
@@ -457,7 +460,7 @@ struct MediaLibraryView: View {
     private var packBackButton: some View {
         Button {
             openPackName = nil
-            selectedID = nil
+            selector.clear()
         } label: {
             Label((packCategory ?? .worshipBackgrounds).title, systemImage: "chevron.left")
                 .padding(.horizontal, 6)
@@ -488,7 +491,7 @@ struct MediaLibraryView: View {
             targeted: dropTarget == "pack:" + pack.id)
             .onTapGesture {
                 openPackName = pack.name
-                selectedID = nil
+                selector.clear()
             }
             // Dragged onto another pack, it goes inside it.
             .draggablePayload(runOnly || picking != nil ? nil : BackgroundPacks.dragPayload(forPackFolder: folder))
@@ -532,24 +535,28 @@ struct MediaLibraryView: View {
     }
 
     /// Right-click › Move to Pack on a worship background.
-    @ViewBuilder
     private func packMenu(for entry: LibraryIndex.Entry, packs: [BackgroundPacks.Pack]) -> some View {
-        let current = BackgroundPacks.pack(ofFolder: entry.subkind)
-        let category = MediaLibraryCategory.containing(folder: entry.subkind) ?? .worshipBackgrounds
+        packMenu(forAll: [entry], packs: packs)
+    }
+
+    @ViewBuilder
+    private func packMenu(forAll entries: [LibraryIndex.Entry], packs: [BackgroundPacks.Pack]) -> some View {
+        let current = Set(entries.map { BackgroundPacks.pack(ofFolder: $0.subkind)?.lowercased() })
+        let category = entries.first.flatMap { MediaLibraryCategory.containing(folder: $0.subkind) } ?? .worshipBackgrounds
         Menu("Move to Pack") {
-            Button("No Pack") { model.moveToPack([entry], pack: nil, in: category) }
-                .disabled(current == nil)
+            Button("No Pack") { model.moveToPack(entries, pack: nil, in: category) }
+                .disabled(current == [nil])
             if !packs.isEmpty {
                 Divider()
                 ForEach(packs) { pack in
-                    Button(pack.name) { model.moveToPack([entry], pack: pack.name, in: category) }
-                        .disabled(current.map { $0.caseInsensitiveCompare(pack.name) == .orderedSame } ?? false)
+                    Button(pack.name) { model.moveToPack(entries, pack: pack.name, in: category) }
+                        .disabled(current == [pack.name.lowercased()])
                 }
             }
             Divider()
             Button("New Pack…") {
                 newPackText = ""
-                newPackTarget = entry
+                newPackTargets = entries
             }
         }
     }
@@ -569,11 +576,12 @@ struct MediaLibraryView: View {
         if openPackName.map({ $0.caseInsensitiveCompare(pack.name) == .orderedSame }) == true { openPackName = clean }
     }
 
-    private func makePack(named name: String, with entry: LibraryIndex.Entry) {
-        let category = MediaLibraryCategory.containing(folder: entry.subkind) ?? .worshipBackgrounds
+    private func makePack(named name: String, with entries: [LibraryIndex.Entry]) {
+        guard let first = entries.first else { return }
+        let category = MediaLibraryCategory.containing(folder: first.subkind) ?? .worshipBackgrounds
         let existing = model.backgroundPacks(model.entries(in: .media), in: category).packs.map(\.name)
         guard let clean = BackgroundPacks.packName(forFolderNamed: name, existing: existing) else { return }
-        model.moveToPack([entry], pack: clean, in: category)
+        model.moveToPack(entries, pack: clean, in: category)
     }
 
     private func packFolder(_ pack: BackgroundPacks.Pack) -> String {
@@ -606,7 +614,7 @@ struct MediaLibraryView: View {
                 ActivityLines(lines: [line]) { model.dismissActivity($0) }
             }
             Divider()
-            ScrollView {
+            MediaBinScroll(clear: { selector.clear() }) {
                 LazyVGrid(
                     columns: [GridItem(.adaptive(minimum: tileWidth, maximum: tileWidth * 1.4), spacing: 14)],
                     spacing: 16
@@ -626,6 +634,15 @@ struct MediaLibraryView: View {
             .overlay {
                 if entries.isEmpty, browse.packs.isEmpty { emptyState }
             }
+            .background {
+                if picking == nil {
+                    MediaBinKeys(
+                        enabled: !runOnly,
+                        selectAll: { selector.selectAll() },
+                        delete: { requestDelete(selector.selected) })
+                }
+            }
+            .onChange(of: entries.map(\.id), initial: true) { _, ids in selector.show(ids) }
             .background(dropTarget == "grid" ? Color.accentColor.opacity(0.08) : .clear)
             .onDrop(of: [.fileURL, .plainText], delegate: MediaLibraryDropDelegate(
                 enabled: !runOnly,
@@ -634,6 +651,14 @@ struct MediaLibraryView: View {
                 },
                 files: { urls in Task { await importFiles(urls, into: shown, pack: browse.open?.name) } },
                 entryID: { id in file(id, into: shown, pack: browse.open?.name, leavesPack: false) }))
+            if picking == nil, !runOnly {
+                MediaBinSelectionBar(
+                    selector: selector,
+                    canAdd: model.currentServiceID != nil,
+                    add: { ids in model.addToCurrentService(ids.compactMap(model.indexEntry)) },
+                    delete: { requestDelete($0) },
+                    move: { ids in moveMenu(ids.compactMap(model.indexEntry), packs: browse.allPacks) })
+            }
             if let picking {
                 Divider()
                 pickBar(picking)
@@ -719,6 +744,7 @@ struct MediaLibraryView: View {
                 .imageScale(.small)
             TextField("Search", text: $searchText)
                 .textFieldStyle(.plain)
+                .focused($searching)
             if !searchText.isEmpty {
                 Button {
                     searchText = ""
@@ -811,8 +837,8 @@ struct MediaLibraryView: View {
         let order = picked.firstIndex(of: entry.id)
         let base = MediaLibraryTile(
             model: model, entry: entry,
-            hover: hover,
-            selected: picking == nil ? selectedID == entry.id : order != nil)
+            hover: hover, selector: picking == nil ? selector : nil,
+            picked: order != nil)
         .overlay(alignment: .topLeading) {
             if let order, picked.count > 1 {
                 Text("\(order + 1)")
@@ -823,51 +849,100 @@ struct MediaLibraryView: View {
                     .padding(5)
             }
         }
-        .onHover { inside in
-            if inside {
-                hover.hoveredID = entry.id
-            } else if hover.hoveredID == entry.id {
-                hover.hoveredID = nil
-            }
-        }
         if let picking {
             base
+                .onHover { point(at: entry.id, $0) }
                 .onTapGesture(count: 2) { picking.add([entry.id]) }
                 .onTapGesture {
                     if let order { picked.remove(at: order) } else { picked.append(entry.id) }
                 }
         } else {
             base
-                // Pointing at a file shows a trash button for it: the same
-                // Delete… as its right-click menu, which asks first.
-                .overlay(alignment: .topTrailing) {
-                    if !runOnly {
-                        MediaBinHoverOnly(hover: hover, id: entry.id) {
-                        Button { requestDelete(entry) } label: {
-                            Image(systemName: "trash")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .frame(width: 26, height: 26)
-                                .background(Circle().fill(Color.black.opacity(0.65)))
-                                .contentShape(Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .padding(5)
-                        .help("Delete \u{201C}\(entry.name)\u{201D}…")
-                        }
-                    }
+                .onTapGesture {
+                    searching = false
+                    if !runOnly { selector.click(entry.id) }
                 }
-                .onTapGesture { selectedID = entry.id }
                 // A double-click puts it up full screen on every screen
                 // (ServiceControls.takeOver). Presenting, so Run-Only too.
                 .simultaneousGesture(TapGesture(count: 2).onEnded { takeOver(entry) })
-                // Dropped on the plan or a slide it changes them, so not in Run-Only.
-                .draggablePayload(runOnly ? nil : entry.id)
-                .contextMenu { menu(entry, packs: packs) }
+                // Dropped on the plan or a slide it changes them, so not in
+                // Run-Only. A tile in the selection brings the rest along.
+                .modifier(MediaBinDrag(runOnly: runOnly, model: model, selector: selector, id: entry.id))
+                // Pointing at a file shows a trash button for it (the same
+                // Delete… as its right-click menu, which asks first) and a
+                // check to select it with. After the click and the drag, so
+                // a press on either is never one of those.
+                .overlay(alignment: .top) {
+                    if !runOnly {
+                        MediaBinTileButtons(hover: hover, selector: selector, id: entry.id, name: entry.name) {
+                            requestDelete(selector.targets(of: entry.id))
+                        }
+                    }
+                }
+                .onHover { point(at: entry.id, $0) }
+                .contextMenu {
+                    MediaBinMenu {
+                        let targets = runOnly ? [entry.id] : selector.targets(of: entry.id)
+                        if targets.count > 1 {
+                            groupMenu(targets, packs: packs)
+                        } else {
+                            menu(entry, packs: packs)
+                        }
+                    }
+                }
+        }
+    }
+
+    private func point(at id: String, _ inside: Bool) {
+        if inside {
+            hover.hoveredID = id
+        } else if hover.hoveredID == id {
+            hover.hoveredID = nil
         }
     }
 
     // MARK: Right-click
+
+    /// On a tile that's one of several selected: what applies to all of them.
+    @ViewBuilder
+    private func groupMenu(_ ids: [String], packs: [BackgroundPacks.Pack]) -> some View {
+        let entries = ids.compactMap(model.indexEntry)
+        Button("Add \(ids.count) to Plan") { model.addToCurrentService(entries) }
+            .disabled(model.currentServiceID == nil || ids.count > MediaDrag.most)
+        Divider()
+        Menu("Move \(ids.count) to") { moveMenu(entries, packs: packs) }
+        Button("Show in Finder") {
+            NSWorkspace.shared.activateFileViewerSelecting(entries.compactMap { model.fileURL(of: $0) })
+        }
+        Divider()
+        Button("Delete \(ids.count) Items…", role: .destructive) { requestDelete(ids) }
+    }
+
+    /// The categories several tiles can move to at once. Music stays in Audio.
+    @ViewBuilder
+    private func moveMenu(_ entries: [LibraryIndex.Entry], packs: [BackgroundPacks.Pack]) -> some View {
+        let media = entries.filter { $0.kind == .media }
+        let current = Set(media.map { MediaLibraryCategory.containing(folder: $0.subkind) })
+        ForEach(MediaLibraryCategory.allCases.filter { $0 != .audio }) { category in
+            Button(category.title) {
+                model.moveToFolder(
+                    media.filter { MediaLibraryCategory.containing(folder: $0.subkind) != category }, folder: category.folder)
+            }
+            .disabled(media.isEmpty || current == [category])
+        }
+        let churchCategories = model.mediaCategories
+        if !churchCategories.isEmpty {
+            Divider()
+            ForEach(churchCategories, id: \.name) { category in
+                Button(category.name) { model.moveToFolder(media, folder: category.name) }
+                    .disabled(media.isEmpty)
+            }
+        }
+        if let category = packCategory, !media.isEmpty, current == [category] {
+            Divider()
+            packMenu(forAll: media, packs: packs)
+        }
+    }
 
     @ViewBuilder
     private func menu(_ entry: LibraryIndex.Entry, packs: [BackgroundPacks.Pack]) -> some View {
@@ -935,51 +1010,56 @@ struct MediaLibraryView: View {
         }
         if !runOnly {
             Divider()
-            Button("Delete…", role: .destructive) { requestDelete(entry) }
+            Button("Delete…", role: .destructive) { requestDelete([entry.id]) }
         }
     }
 
     private func takeOver(_ entry: LibraryIndex.Entry) {
+        // Two quick ⌘-clicks or ⇧-clicks are choosing tiles, not presenting.
+        guard MediaBinSelector.keys.isDisjoint(with: [.command, .shift]) else { return }
         guard entry.kind == .media, let item = model.media(entry.id) else { return }
         ServiceControls.current?.takeOver(mediaItem: item)
     }
 
-    private func requestDelete(_ entry: LibraryIndex.Entry) {
+    private func requestDelete(_ ids: [String]) {
+        let entries = ids.compactMap(model.indexEntry)
+        guard !runOnly, !entries.isEmpty, selector.asking.isEmpty else { return }
+        let media = Set(entries.filter { $0.kind == .media }.map(\.id))
+        selector.asking = Set(entries.map(\.id))
         Task {
-            deleteUsedCount = entry.kind == .media ? await model.mediaReferenceDocumentCount(of: [entry.id]) : 0
-            deleteTarget = entry
+            defer { selector.asking = [] }
+            deleteUsedCount = media.isEmpty ? 0 : await model.mediaReferenceDocumentCount(of: media)
+            deleteTargets = entries
         }
     }
 
     // MARK: Filing and importing
 
-    /// A tile dropped on a category moves there; Audio holds only music.
-    /// Dropped on Worship Backgrounds in the side list it leaves its pack;
-    /// dropped on an open pack's grid it joins the pack. Let go over the
-    /// grid it came from, it stays where it is.
-    private func file(_ id: String, into row: Shown, pack: String? = nil, leavesPack: Bool = true) -> Bool {
+    /// Tiles dropped on a category move there; Audio holds only music.
+    /// Dropped on Worship Backgrounds in the side list they leave their pack;
+    /// dropped on an open pack's grid they join the pack. Let go over the
+    /// grid they came from, they stay where they are.
+    private func file(_ payload: String, into row: Shown, pack: String? = nil, leavesPack: Bool = true) -> Bool {
+        let entries = MediaDrag.ids(in: payload).compactMap(model.indexEntry).filter { $0.kind == .media }
         if case .custom(let name) = row {
-            guard let category = customCategory(named: name), let entry = model.indexEntry(id), entry.kind == .media,
-                  MediaCategories.containing(folder: entry.subkind, in: [category]) == nil
-            else { return false }
-            model.moveToFolder(entry, folder: category.name)
+            guard let category = customCategory(named: name) else { return false }
+            let moving = entries.filter { MediaCategories.containing(folder: $0.subkind, in: [category]) == nil }
+            guard !moving.isEmpty else { return false }
+            model.moveToFolder(moving, folder: category.name)
             return true
         }
-        guard case .category(let category) = row, let folder = category.folder,
-              let entry = model.indexEntry(id), entry.kind == .media
-        else { return false }
-        let current = MediaLibraryCategory.containing(folder: entry.subkind)
-        if BackgroundPacks.holdsPacks(category), current == category {
+        guard case .category(let category) = row, let folder = category.folder else { return false }
+        let moving = entries.filter { entry in
+            guard MediaLibraryCategory.containing(folder: entry.subkind) == category else { return true }
             let from = BackgroundPacks.pack(ofFolder: entry.subkind)
-            guard from?.lowercased() != pack?.lowercased(), pack != nil || leavesPack else { return false }
-            model.moveToPack([entry], pack: pack, in: category)
-            return true
+            return BackgroundPacks.holdsPacks(category)
+                && from?.lowercased() != pack?.lowercased() && (pack != nil || leavesPack)
         }
-        guard current != category else { return false }
+        guard !moving.isEmpty else { return false }
         if BackgroundPacks.holdsPacks(category) {
-            model.moveToPack([entry], pack: pack, in: category)
+            model.moveToPack(moving, pack: pack, in: category)
         } else {
-            model.moveToFolder(entry, folder: folder)
+            model.moveToFolder(moving, folder: folder)
         }
         return true
     }
@@ -1139,9 +1219,12 @@ private struct MediaLibraryTile: View {
     let model: AppModel
     let entry: LibraryIndex.Entry
     let hover: MediaBinHover
-    let selected: Bool
+    /// Nil while the bin picks pictures for slides, which marks its own.
+    let selector: MediaBinSelector?
+    let picked: Bool
 
     var body: some View {
+        let selected = selector?.isSelected(entry.id) ?? picked
         let previewing = hover.previewID == entry.id
         let item = entry.kind == .media ? model.media(entry.id) : nil
         VStack(alignment: .leading, spacing: 5) {
@@ -1192,7 +1275,7 @@ private struct MediaLibraryTile: View {
                 RoundedRectangle.standard(CornerStandard.element)
                     .strokeBorder(
                         selected ? Color.accentColor : Color(nsColor: .separatorColor).opacity(0.4),
-                        lineWidth: selected ? 2 : 1)
+                        lineWidth: selected ? 3 : 1)
             }
             HStack(spacing: 6) {
                 Text(entry.name)
@@ -1328,13 +1411,19 @@ private struct MediaBinPreviewDelay: ViewModifier {
     }
 }
 
-/// Shows `content` only while the pointer is on tile `id`.
-private struct MediaBinHoverOnly<Content: View>: View {
-    let hover: MediaBinHover
+/// Dragging a tile takes the whole selection when the tile is in it.
+private struct MediaBinDrag: ViewModifier {
+    let runOnly: Bool
+    let model: AppModel
+    let selector: MediaBinSelector
     let id: String
-    @ViewBuilder let content: () -> Content
 
-    var body: some View {
-        if hover.hoveredID == id { content() }
+    func body(content: Content) -> some View {
+        // Read here, not as the drag starts: a view keeps what its first drag
+        // carried until its body runs again, so a tile dragged alone and then
+        // with others would still bring only itself.
+        content.draggablePayload(runOnly ? nil : selector.dragPayload(of: id)) {
+            MediaBinDragPreview(model: model, selector: selector, id: id)
+        }
     }
 }

@@ -992,7 +992,8 @@ struct ServiceContinuousPage: View, Equatable {
                     ),
                     dropText: { payload in
                         if countdown { return model.dropCountdownVideo(payload, on: item, planID: planID) }
-                        guard !payload.contains("::") || SlideBulkEdit.draggedSlide(in: payload) != nil else { return false }
+                        guard !payload.contains("::") || MediaDrag.isGroup(payload)
+                                || SlideBulkEdit.draggedSlide(in: payload) != nil else { return false }
                         presentation(for: item) { deck in _ = dropOnEmptyDeck(payload, presentationID: deck.id) }
                         return true
                     },
@@ -1053,8 +1054,8 @@ struct ServiceContinuousPage: View, Equatable {
                 && model.presentationExists(dragged.presentationID)
                 && model.copySlide(dragged.slideID, from: dragged.presentationID, to: presentationID)
         }
-        guard !payload.contains("::"), model.media(payload) != nil else { return false }
-        return addMediaSlides([payload], to: presentationID)
+        let ids = MediaDrag.ids(in: payload).filter { model.media($0) != nil }
+        return !ids.isEmpty && addMediaSlides(ids, to: presentationID)
     }
 
     @discardableResult
@@ -1798,7 +1799,6 @@ struct ArrangementStrip: View {
     @Environment(\.runOnly) private var runOnly
 
     @State private var dropIndex: Int?
-    @State private var hoveredPill: Int?
     @State private var editingOrder = false
 
     @State private var pillWidths: [Int: CGFloat] = [:]
@@ -1817,11 +1817,12 @@ struct ArrangementStrip: View {
                 ArrangementPicker(model: model, presentation: presentation, selection: $selection)
             }
 
-            WrapLayout(spacing: 4, lineSpacing: 4) {
-                if let arrangement = activeArrangement {
-                    arrangementPills(arrangement)
+            WrapLayout(spacing: 0, lineSpacing: 0) {
+                if let order = editableOrder {
+                    orderPills(order)
                     if !runOnly {
-                        addBlockMenu(arrangement)
+                        addBlockMenu(order)
+                            .padding(PillSize.gap / 2)
                     }
                 } else {
                     baseOrderPills
@@ -1829,27 +1830,46 @@ struct ArrangementStrip: View {
                 if !runOnly {
                     Button { editingOrder = true } label: {
                         Label("Edit Order", systemImage: "list.bullet.indent")
-                            .font(.system(size: 10, weight: .medium))
+                            .font(.system(size: 13, weight: .medium))
                             .labelStyle(.titleAndIcon)
+                            .padding(.horizontal, 8)
+                            .frame(height: PillSize.height)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
+                    .padding(PillSize.gap / 2)
                     .help("Drag the song's sections into the order it's sung in")
                 }
             }
-            .padding(.vertical, 1)
-
-            .padding(.leading, 5)
+            // Each pill carries half a gap around it.
+            .padding(.bottom, 2)
+            .padding(.leading, 1)
         }
         .sheet(isPresented: $editingOrder) {
             SongOrderSheet(model: model, presentationID: presentation.id, planItem: planItem,
-                           arrangementID: selection ?? presentation.defaultArrangementId)
+                           arrangementID: selection)
         }
     }
 
-    private func setLive(_ arrangementID: String?) {
-        selection = arrangementID
+    /// The order the pills show and change.
+    private struct Order {
+        /// Nil while the song plays its plain slide order ("Default"). The
+        /// first change makes an arrangement of it, so the pills work the
+        /// same either way.
+        let arrangement: Arrangement?
+        let sectionIds: [String]
     }
 
+    private var editableOrder: Order? {
+        if let arrangement = activeArrangement {
+            return Order(arrangement: arrangement, sectionIds: arrangement.sectionIds)
+        }
+        return SongOrderEdit.editableBaseOrder(of: presentation).map { Order(arrangement: nil, sectionIds: $0) }
+    }
+
+    /// For a song whose slide order can't be made into an arrangement as it
+    /// is (slides in no section, or one section in two places): to look at
+    /// and jump with.
     @ViewBuilder
     private var baseOrderPills: some View {
         let blocks = SlideSceneBuilder.arrangementBlocks(for: presentation)
@@ -1857,9 +1877,10 @@ struct ArrangementStrip: View {
             sections.first { $0.id == presentation.slides[block.lowerBound].sectionId }
         }
         ForEach(Array(runs.enumerated()), id: \.offset) { index, section in
-            pill(section.name, section: section, prominent: false, slides: blocks[index])
+            pill(section.name, section: section, prominent: false, removable: false, slides: blocks[index])
                 .contentShape(Capsule())
                 .onTapGesture { onJump?(index) }
+                .padding(PillSize.gap / 2)
         }
         if runs.isEmpty {
             Text("No sections")
@@ -1869,14 +1890,15 @@ struct ArrangementStrip: View {
     }
 
     @ViewBuilder
-    private func arrangementPills(_ arrangement: Arrangement) -> some View {
-        let count = arrangement.sectionIds.count
-        let blocks = SlideSceneBuilder.arrangementBlocks(for: presentation, arrangementId: arrangement.id)
-        ForEach(Array(arrangement.sectionIds.enumerated()), id: \.offset) { index, sectionId in
+    private func orderPills(_ order: Order) -> some View {
+        let count = order.sectionIds.count
+        let blocks = SlideSceneBuilder.arrangementBlocks(for: presentation, arrangementId: order.arrangement?.id)
+        ForEach(Array(order.sectionIds.enumerated()), id: \.offset) { index, sectionId in
             pill(
                 sectionName(sectionId),
                 section: sections.first { $0.id == sectionId },
-                prominent: true,
+                prominent: order.arrangement != nil,
+                removable: !runOnly && count > 1,
                 slides: blocks[index]
             )
 
@@ -1889,6 +1911,30 @@ struct ArrangementStrip: View {
                 )
                 .contentShape(Capsule())
                 .onTapGesture { onJump?(index) }
+                .draggablePayload(runOnly ? nil : "arrblock::\(presentation.id)::\(index)")
+                .overlay(alignment: .trailing) {
+                    // Always there, in room the pill keeps for it: one that
+                    // only came up under the pointer had to be hunted for.
+                    // The last one stays: an order with nothing in it plays
+                    // every slide.
+                    if !runOnly, count > 1 {
+                        RemoveSectionButton(controls: controls, contextID: contextID, slides: blocks[index]) {
+                            removeBlock(index, from: order)
+                        }
+                    }
+                }
+                .contextMenu {
+                    if !runOnly {
+                        Button("Sing Again Right After") {
+                            change(order, "Sing Again") { SongOrderEdit.duplicating(at: index, in: $0) }
+                        }
+                        Button("Remove Section") { removeBlock(index, from: order) }
+                            .disabled(count < 2)
+                    }
+                }
+                // The gaps are part of the drop target, so a pill let go
+                // between two others lands there.
+                .padding(PillSize.gap / 2)
                 .overlay(
                     GeometryReader { geo in
                         Color.clear
@@ -1900,71 +1946,52 @@ struct ArrangementStrip: View {
                     .allowsHitTesting(false)
                 )
                 .overlay(alignment: .leading) {
-                    if dropIndex == index { insertionBar.offset(x: -3) }
+                    if dropIndex == index { insertionBar.offset(x: -PillSize.bar / 2) }
                 }
                 .overlay(alignment: .trailing) {
 
                     if index == count - 1, dropIndex == count {
-                        insertionBar.offset(x: 3)
+                        insertionBar.offset(x: PillSize.bar / 2)
                     }
                 }
-                .draggablePayload(runOnly ? nil : "arrblock::\(presentation.id)::\(index)")
-
                 .onDrop(of: [.plainText, .text], delegate: PillDropDelegate(
                     index: index,
-                    width: { pillWidths[index] ?? 40 },
+                    width: { pillWidths[index] ?? 90 },
                     setDropIndex: { dropIndex = $0 },
                     perform: { insertBefore, payload in
                         guard !runOnly else { return false }
                         let applied = dropBlock(
-                            payload, arrangement: arrangement, before: insertBefore
+                            payload, order: order, before: insertBefore
                         )
 
                         dropIndex = nil
                         return applied
                     }
                 ))
-                .overlay(alignment: .trailing) {
-                    // Inside the pill, so moving onto it keeps the pill
-                    // hovered: one sticking out vanished on the way to it.
-                    if !runOnly, hoveredPill == index {
-                        RemoveSectionButton(controls: controls, contextID: contextID, slides: blocks[index]) {
-                            removeBlock(index, from: arrangement)
-                        }
-                    }
-                }
-                .onHover { inside in
-                    if inside { hoveredPill = index } else if hoveredPill == index { hoveredPill = nil }
-                }
-                .contextMenu {
-                    if !runOnly {
-                        Button("Sing Again Right After") {
-                            change(arrangement, "Sing Again") { SongOrderEdit.duplicating(at: index, in: $0) }
-                        }
-                        Button("Remove Section") { removeBlock(index, from: arrangement) }
-                    }
-                }
         }
     }
 
     /// Takes one block out of the order. Not the one on the screens: its
     /// slide would lose its place, and the next press would skip one.
-    private func removeBlock(_ index: Int, from arrangement: Arrangement) {
-        let blocks = SlideSceneBuilder.arrangementBlocks(for: presentation, arrangementId: arrangement.id)
+    private func removeBlock(_ index: Int, from order: Order) {
+        let blocks = SlideSceneBuilder.arrangementBlocks(for: presentation, arrangementId: order.arrangement?.id)
         if let controls, blocks.indices.contains(index),
            controls.isLive(contextID: contextID, places: blocks[index]) {
             NSSound.beep()
             return
         }
-        change(arrangement, "Remove Section") { SongOrderEdit.removing(at: index, in: $0) }
-        hoveredPill = nil
+        change(order, "Remove Section") { SongOrderEdit.removing(at: index, in: $0) }
     }
 
     /// Changes the order, undoable with ⌘Z.
-    private func change(_ arrangement: Arrangement, _ label: String, _ edit: ([String]) -> [String]) {
-        let before = arrangement.sectionIds
+    private func change(_ order: Order, _ label: String, _ edit: ([String]) -> [String]) {
+        let before = order.sectionIds
         let after = edit(before)
         guard after != before else { return }
+        guard let arrangement = order.arrangement else {
+            model.startSongOrder(after, for: presentation, label: label) { [$selection] in $selection.wrappedValue = $0 }
+            return
+        }
         let presentationID = presentation.id
         let model = model
         let write = { (order: [String]) -> Bool in
@@ -1978,43 +2005,48 @@ struct ArrangementStrip: View {
     private var insertionBar: some View {
         Capsule()
             .fill(Color.accentColor)
-            .frame(width: 2, height: 14)
+            .frame(width: PillSize.bar, height: PillSize.height)
     }
 
     private func sectionIsEmpty(_ sectionId: String) -> Bool {
         !presentation.slides.contains { $0.sectionId == sectionId }
     }
 
-    private func addBlockMenu(_ arrangement: Arrangement) -> some View {
+    private func addBlockMenu(_ order: Order) -> some View {
         Menu {
             ForEach(sections) { section in
                 let slideCount = presentation.slides.count { $0.sectionId == section.id }
                 Button(
                     "\(section.name)  —  \(slideCount == 1 ? "1 slide" : "\(slideCount) slides")"
                 ) {
-                    change(arrangement, "Add Section") { SongOrderEdit.inserting(section.id, before: nil, in: $0) }
+                    change(order, "Add Section") { SongOrderEdit.inserting(section.id, before: nil, in: $0) }
                 }
             }
         } label: {
             Image(systemName: "plus")
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.secondary)
+                .frame(width: PillSize.height, height: PillSize.height)
+                .background(Color.primary.opacity(0.07), in: Circle())
+                .contentShape(Circle())
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
         .fixedSize()
         .help("Add a section")
     }
 
     private func dropBlock(
-        _ payload: String, arrangement: Arrangement, before targetIndex: Int
+        _ payload: String, order: Order, before targetIndex: Int
     ) -> Bool {
         let parts = payload.components(separatedBy: "::")
         guard parts.count == 3, parts[0] == "arrblock", parts[1] == presentation.id,
-              let from = Int(parts[2]), arrangement.sectionIds.indices.contains(from)
+              let from = Int(parts[2]), order.sectionIds.indices.contains(from)
         else { return false }
-        guard SongOrderEdit.moving(from: from, before: targetIndex, in: arrangement.sectionIds)
-            != arrangement.sectionIds else { return false }
-        change(arrangement, "Move Section") { SongOrderEdit.moving(from: from, before: targetIndex, in: $0) }
+        guard SongOrderEdit.moving(from: from, before: targetIndex, in: order.sectionIds)
+            != order.sectionIds else { return false }
+        change(order, "Move Section") { SongOrderEdit.moving(from: from, before: targetIndex, in: $0) }
         return true
     }
 
@@ -2023,14 +2055,27 @@ struct ArrangementStrip: View {
     }
 
     private func pill(
-        _ name: String, section: PresentationSection?, prominent: Bool, slides: Range<Int>
+        _ name: String, section: PresentationSection?, prominent: Bool, removable: Bool, slides: Range<Int>
     ) -> some View {
         SectionPill(
             name: name,
             fill: section?.resolvedColorHex(paletteColors: model.groupColors).flatMap(GroupColor.color),
-            prominent: prominent, controls: controls, contextID: contextID, slides: slides
+            prominent: prominent, removable: removable,
+            controls: controls, contextID: contextID, slides: slides
         )
     }
+}
+
+/// The song order's pills, on the page and in Edit Order: big enough to read, grab and take out from the
+/// booth without aiming.
+enum PillSize {
+    static let height: CGFloat = 30
+    /// Between pills and between rows of them, half on each pill; the
+    /// insertion bar sits in it.
+    static let gap: CGFloat = 8
+    static let bar: CGFloat = 3
+    /// The × and its room at a pill's end.
+    static let remove: CGFloat = 30
 }
 
 /// One section of the order. Filled in the live color while one of its
@@ -2039,6 +2084,9 @@ private struct SectionPill: View {
     let name: String
     let fill: Color?
     let prominent: Bool
+    /// Keeps room at the end for the ×, on the section on the screens too
+    /// (which has none), so nothing shifts as the song moves along.
+    let removable: Bool
     let controls: ServiceControls?
     let contextID: String?
     /// Its slides, as places in the order: a chorus sung three times has
@@ -2051,10 +2099,12 @@ private struct SectionPill: View {
         // the colors, and the one filled chip is where the song is. The text
         // keeps its weight, so nothing shifts as the light moves along.
         Text(name)
-            .font(.system(size: 10, weight: .medium))
+            .font(.system(size: 14, weight: .medium))
+            .lineLimit(1)
             .foregroundStyle(isLive ? Color.white : Color.primary.opacity(prominent ? 1 : 0.8))
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
+            .padding(.leading, 13)
+            .padding(.trailing, removable ? PillSize.remove : 13)
+            .frame(height: PillSize.height)
             .background(
                 isLive ? HopeStyle.live
                     : fill.map { $0.opacity(prominent ? 0.22 : 0.10) }
@@ -2072,7 +2122,7 @@ private struct SectionPill: View {
     }
 }
 
-/// The × on a hovered section of the order. The section on the screens has
+/// The × on a section of the order. The section on the screens has
 /// none: it can come out once the song has moved on.
 private struct RemoveSectionButton: View {
     let controls: ServiceControls?
@@ -2086,10 +2136,10 @@ private struct RemoveSectionButton: View {
         if controls?.isLive(contextID: contextID, places: slides) != true {
             Button(action: remove) {
                 Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 16, weight: .semibold))
                     .symbolRenderingMode(.palette)
-                    .foregroundStyle(.white, hovered ? Color.red : Color(white: 0.35))
-                    .frame(width: 20, height: 18)
+                    .foregroundStyle(.white.opacity(hovered ? 1 : 0.85), hovered ? Color.red : Color(white: 0.5).opacity(0.55))
+                    .frame(width: PillSize.remove, height: PillSize.height)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
