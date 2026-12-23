@@ -417,6 +417,37 @@ down the whole page and back at ~3600 pt/s, plan picks.
   picture rows are out of hit-testing for good, and the whole page while
   the operator scrolls (`PageScrolling`, until 0.12 s after the last wheel
   event; a click ends it).
+- **An AppKit view does that, not SwiftUI** (`PageScrollShield`, over the
+  page: it takes the hit-test while the page scrolls, is not there
+  otherwise, and wheel events pass up from it to the scroll view). The gate
+  was `allowsHitTesting(!active)` on the page. Flipping it as each flick
+  started changed every view on the page, and until the flick ended every
+  text and symbol already on it was drawn again each frame: ~49,000 layer
+  draws in ten flicks, ~100 of them new. `PageScrolling` is not observed, so
+  a flick starting or stopping re-runs no view.
+  `scripts/perf/flickscroll.sh <label>` measures it: flicks of about a
+  screen with short pauses, as an operator looks for a slide, which one long
+  wheel run does not show (`MXU_PERF_FLICKS=10 MXU_PERF_STILL=2` for a
+  one-minute run). Big plan, booth layout, ten flicks each way, two rounds
+  each against 0.45.68, old and new taking turns:
+
+  | | 0.45.68 | with the shield |
+  |---|---|---|
+  | main thread, down | 82-83% | 61-63% |
+  | main thread, up | 82-84% | 60-61% |
+  | frames over 50 ms, down / up | 41-49 / 42-48 | 9-10 / 8-12 |
+  | longest busy stretch, down / up | 577-628 / 840-939 ms | 387-447 / 195-371 ms |
+  | just after the last flick | 414-444 ms of work | 23-41 ms |
+
+  (Frames here are single layer commits in the trace. The analyzer's "over
+  33 ms" counts stretches with no idle between them, and that count did not
+  drop: 48-49 to 45-51 down, 36-41 to 45-47 up.) What is left is spread
+  over SwiftUI's updates, layout and hit-testing with no one large part. The
+  longest stretches are rows being built once a flick stops.
+- **Looked at and not the cause** of the stop-and-go lag, each switched off
+  in a trial build (one run each): the stuck header with its glass and
+  springs (down 18.4 to 17.0 s of work, up 18.0 to 17.7) and the plan
+  list's selection following the scroll (7.7 to 7.3 s, 8.0 to 7.6).
 - **Tried and not kept:** every row built ahead while still, none let go,
   far rows out of hit-testing. SwiftUI then updated all ~990 tiles' display
   items each scroll frame: 85-92% busy and frames of 0.5-3 s. The page has
