@@ -7,9 +7,12 @@
 # analysis). MXU_PERF_FLICKS flicks each way (default 24), MXU_PERF_REST
 # seconds from one flick to the next (default 0.75, the flick being 0.35),
 # MXU_PERF_BOOTH=1 lays the window out as the booth's: both side panels
-# pinned open and four slides in a row.
+# pinned open and four slides in a row. MXU_PERF_STILL seconds of the still
+# page first (default 15). For a quick look at an idea, about a minute:
+# MXU_PERF_FLICKS=10 MXU_PERF_STILL=2.
 #   scripts/perf/flickscroll.sh <label> [round]
 set -u
+zmodload zsh/mathfunc
 LABEL=$1
 ROUND=${2:-1}
 HERE=${0:A:h}
@@ -49,7 +52,9 @@ sleep 6
 mark() { notifyutil -p com.example.mxuslides.perf.mark; sleep 0.2; print -r -- "$(python3 -c 'import time; print(f"{time.time():.3f}")') $1" >> $OUT/phases.txt }
 input() { print -r -- "$1" > "$HOME_DIR/perf-input.txt"; notifyutil -p com.example.mxuslides.perf.input }
 
-xcrun xctrace record --template 'Time Profiler' --attach $PID --time-limit $(( ${MXU_PERF_STILL:-15} + 60 ))s \
+# Just long enough for the phases below: a short run ends sooner.
+LIMIT=$(( int(ceil(${MXU_PERF_STILL:-15} + 2 * ${MXU_PERF_FLICKS:-24} * (${MXU_PERF_REST:-0.75} + 0.13) + 14)) ))
+xcrun xctrace record --template 'Time Profiler' --attach $PID --time-limit ${LIMIT%.*}s \
   --output $OUT/t.trace > $OUT/xctrace.log 2>&1 &
 TRACER=$!
 sleep 4
