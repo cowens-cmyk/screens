@@ -355,15 +355,20 @@ final class LocalAPIController {
     /// answer changes, so Prism re-reads a song's colours the moment its
     /// background is swapped instead of on its next poll. The answer reads
     /// decks that may not be open yet, so it can't be watched directly;
-    /// instead every library write (listVersion, already folded to four a
-    /// second), a plan opened, or a running version picked asks for a
-    /// fresh answer, and only one that differs from the last is sent.
+    /// instead a write to anything the answer reads (plans, decks, media,
+    /// themes, the lighting and service day settings), a plan opened, or a
+    /// running version picked asks for a fresh answer, and only one that
+    /// differs from the last is sent.
     private func observeLighting() {
         guard running else { return }
         let armedGeneration = generation
         withObservationTracking { [appModel] in
             _ = appModel.currentServiceID
-            _ = appModel.listVersion
+            _ = appModel.version(of: .service)
+            _ = appModel.version(of: .presentation)
+            _ = appModel.version(of: .media)
+            _ = appModel.version(of: .theme)
+            _ = appModel.version(of: .slideBuildingSettings)
             _ = appModel.rememberedVersionName
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in

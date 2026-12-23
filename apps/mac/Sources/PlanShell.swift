@@ -338,15 +338,15 @@ struct PlanShell: View {
         // view re-run constraints forever, and AppKit then ends the app.
         NavigationSplitView(columnVisibility: $columns) {
             // Close to the plan panel's width, so item names read in Edit as
-            // they do in Present; at 180 they were cut mid-word. Only Edit
+            // they do in Present; at 220 only the icons and cues were left. Only Edit
             // uses this column; Present and Schedule have the plan panel
             // instead, so nothing is built here for them.
             Group {
-                if mode == .edit { sidebar } else { Color.clear }
+                if mode == .edit { sidebar() } else { Color.clear }
             }
-            .frame(minWidth: 220, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+            .frame(minWidth: 300, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
             .clipped()
-            .navigationSplitViewColumnWidth(min: 220, ideal: ShellMetrics.planWidth, max: ShellMetrics.planWidthRange.upperBound)
+            .navigationSplitViewColumnWidth(min: 300, ideal: 300, max: ShellMetrics.planWidthRange.upperBound)
             // The top bar has its own sidebar button in Edit.
             .toolbar(removing: .sidebarToggle)
         } detail: {
@@ -565,40 +565,10 @@ struct PlanShell: View {
         }
     }
 
-    /// The plan panel, peeking or docked: its header, then the plans (or
-    /// the library) and the plan's items.
+    /// The plan panel, peeking or docked: the playlists to choose from (or
+    /// the library), then the open one's items on a card of their own.
     private func planPanelContent(pinned: Bool) -> some View {
-        VStack(spacing: 0) {
-            planPanelHeader(pinned: pinned)
-            Divider()
-            sidebar
-        }
-    }
-
-    /// The plan and its item, which pins or folds the panel like the pin
-    /// does, then Add to Plan and the pin. The text starts where the list's
-    /// rows do, and both buttons sit centred on the same line.
-    private func planPanelHeader(pinned: Bool) -> some View {
-        let help = (pinned ? "Fold the plan to a bubble" : "Keep the plan open beside the slides")
-            + KeyMapStore.shared.map.helpKeys(for: .toggleSidebar)
-        return HStack(spacing: 8) {
-            Button { clickPanel(.plans) } label: { planHandle }
-                .buttonStyle(.plain)
-                .focusEffectDisabled()
-                .help(help)
-            if canAddToPlan {
-                PanelHeaderButton(symbol: "plus", tint: HopeStyle.blue, help: "Add to the plan (⌥⌘N)") {
-                    addAnchor = .header
-                }
-                .popover(isPresented: addShown(.header), arrowEdge: .bottom) { addPopover }
-            }
-            PanelHeaderButton(
-                symbol: pinned ? "pin.fill" : "pin", tint: pinned ? HopeStyle.blue : nil, help: help
-            ) { clickPanel(.plans) }
-        }
-        .padding(.leading, ShellMetrics.rowLeading)
-        .padding(.trailing, 12)
-        .frame(height: ShellMetrics.headerHeight)
+        sidebar(pinned: pinned)
     }
 
     // MARK: The screens panel
@@ -703,10 +673,15 @@ struct PlanShell: View {
 
     // MARK: Sidebar — plans or the library, then the plan's items
 
-    private var sidebar: some View {
+    /// Two places that can't be taken for each other: the playlists to
+    /// choose from at the top, on the panel itself, and the playlist that's
+    /// open below them, on a blue card with its name in a pill. `pinned` is
+    /// nil in Edit, whose sidebar has no pin.
+    private func sidebar(pinned: Bool? = nil) -> some View {
         VStack(spacing: 0) {
+            chooserHeader(pinned: pinned)
             if !runOnly {
-                topPaneHeader
+                topPanePicker
                 Group {
                     switch topPane {
                     case .plans: planList
@@ -714,10 +689,12 @@ struct PlanShell: View {
                     }
                 }
                 .frame(height: topPane == .plans ? 210 : 300)
-                Divider()
             }
-            planItems
+            currentPlanCard
                 .frame(maxHeight: .infinity)
+                .padding(.horizontal, 8)
+                .padding(.top, runOnly ? 0 : 10)
+                .padding(.bottom, 8)
 
             // Saved live inputs wait for the microphone answer; Screens never
             // raises the prompt by itself (see AudioInputInventory).
@@ -730,30 +707,59 @@ struct PlanShell: View {
         }
     }
 
-    private var topPaneHeader: some View {
-        HStack(spacing: 6) {
-            Picker("Show", selection: $topPane.animation(HopeMotion.ui(reduced: reduceMotion))) {
-                Text("Plans").tag(TopPane.plans)
-                Text("Library").tag(TopPane.library)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .controlSize(.small)
-            .fixedSize()
-            Spacer(minLength: 0)
-            if topPane == .plans {
-                Button { creatingPlan = true } label: {
-                    Image(systemName: "calendar.badge.plus")
-                        .frame(width: 24, height: 24)
-                        .contentShape(Rectangle())
+    /// The top line: what the list under it is for, New Playlist and the
+    /// pin. The words pin or fold the panel, as the pin does.
+    @ViewBuilder
+    private func chooserHeader(pinned: Bool?) -> some View {
+        if pinned != nil || !runOnly {
+            let title = runOnly ? "Playlist" : topPane == .plans ? "Choose a Playlist" : "Library"
+            let help = (pinned == true ? "Fold the plan to a bubble" : "Keep the plan open beside the slides")
+                + KeyMapStore.shared.map.helpKeys(for: .toggleSidebar)
+            HStack(spacing: 8) {
+                if pinned == nil {
+                    chooserTitle(title)
+                } else {
+                    Button { clickPanel(.plans) } label: { chooserTitle(title) }
+                        .buttonStyle(.plain)
+                        .focusEffectDisabled()
+                        .help(help)
                 }
-                .buttonStyle(.borderless)
-                .help("New plan")
+                if !runOnly, topPane == .plans {
+                    PanelHeaderButton(symbol: "calendar.badge.plus", tint: HopeStyle.blue, help: "New playlist") {
+                        creatingPlan = true
+                    }
+                }
+                if let pinned {
+                    PanelHeaderButton(
+                        symbol: pinned ? "pin.fill" : "pin", tint: pinned ? HopeStyle.blue : nil, help: help
+                    ) { clickPanel(.plans) }
+                }
             }
+            .padding(.leading, ShellMetrics.rowLeading)
+            .padding(.trailing, 12)
+            .frame(height: ShellMetrics.headerHeight)
         }
-        .padding(.leading, ShellMetrics.rowLeading - 4)
-        .padding(.trailing, 12)
-        .padding(.vertical, 8)
+    }
+
+    private func chooserTitle(_ title: String) -> some View {
+        HStack(spacing: 0) {
+            Text(title)
+                .font(.system(size: 14, weight: .semibold))
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+    }
+
+    private var topPanePicker: some View {
+        Picker("Show", selection: $topPane.animation(HopeMotion.ui(reduced: reduceMotion))) {
+            Text("Playlists").tag(TopPane.plans)
+            Text("Library").tag(TopPane.library)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .padding(.horizontal, 12)
+        .padding(.bottom, 6)
     }
 
     private var planList: some View {
@@ -810,6 +816,7 @@ struct PlanShell: View {
             planLogo(plan)
             VStack(alignment: .leading, spacing: 1) {
                 Text(plan.name).lineLimit(1)
+                    .fontWeight(plan.id == model.currentServiceID ? .semibold : .regular)
                 if plan.isTemplate != true, let date = Self.dateLabel(plan.serviceDate) {
                     HStack(spacing: 4) {
                         if plan.id == plans.upcoming.first?.id {
@@ -818,6 +825,15 @@ struct PlanShell: View {
                         Text(date).font(.caption).foregroundStyle(HopeStyle.lightBlue)
                     }
                 }
+            }
+            // The one that's open, on the card below.
+            if plan.id == model.currentServiceID {
+                Spacer(minLength: 4)
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white, HopeStyle.blue)
+                    .help("Open below")
+                    .accessibilityLabel("Open")
             }
         }
         .tag(plan.id)
@@ -916,42 +932,76 @@ struct PlanShell: View {
 
     // MARK: The plan's items
 
+    /// The playlist that's open, set apart from the ones to choose from.
+    /// The card isn't clipped: the list keeps clear of its corners instead,
+    /// so scrolling it costs no mask.
+    private var currentPlanCard: some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        return planItems
+            .padding(.bottom, 8)
+            .background(HopeStyle.blue.opacity(0.10), in: shape)
+            .overlay { shape.strokeBorder(HopeStyle.blue.opacity(0.45), lineWidth: 1).allowsHitTesting(false) }
+    }
+
+    /// The open playlist's name, in color, whatever is picked above.
+    private func planPill(_ plan: Service) -> some View {
+        HStack(spacing: 8) {
+            planLogo(plan)
+                .scaleEffect(0.8)
+                .frame(width: 24, height: 24)
+                .background(.white, in: Circle())
+                // The Students mark takes the text color: dark on the white.
+                .environment(\.colorScheme, .light)
+            Text(plan.name.isEmpty ? "Untitled" : plan.name)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.white)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, 6)
+        .padding(.trailing, 14)
+        .padding(.vertical, 6)
+        .background(
+            LinearGradient(colors: [HopeStyle.navy, HopeStyle.blue], startPoint: .leading, endPoint: .trailing),
+            in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .help(plan.name)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Current playlist: \(plan.name)")
+    }
+
     @ViewBuilder
     private var planItems: some View {
         if let planID = model.currentServiceID, let plan = model.resident.services.value(planID) {
             VStack(spacing: 0) {
                 HStack(spacing: 6) {
-                    Text(plan.name.uppercased())
+                    Text("CURRENT PLAYLIST")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(HopeStyle.lightBlue)
                         .lineLimit(1)
-                        .truncationMode(.middle)
                     Spacer(minLength: 4)
                     if !runOnly {
-                        Button { messagePlanID = planID } label: {
-                            Image(systemName: "text.book.closed")
-                                .frame(width: 24, height: 24)
-                                .contentShape(Rectangle())
+                        PanelHeaderButton(symbol: "text.book.closed",
+                                          help: "This plan's message, sermon series and what every screen shows") {
+                            messagePlanID = planID
                         }
-                        .buttonStyle(.borderless)
-                        .help("This plan's message, sermon series and what every screen shows")
                     }
-                    // Edit has no panel header, so Add to Plan is here.
-                    if mode == .edit, canAddToPlan {
-                        Button { addAnchor = .sidebar } label: {
-                            Image(systemName: "plus")
-                                .fontWeight(.semibold)
-                                .frame(width: 24, height: 24)
-                                .contentShape(Rectangle())
+                    if canAddToPlan {
+                        // The menu and ⌥⌘N open it here too, from either mode.
+                        let anchor: AddAnchor = mode == .edit ? .sidebar : .header
+                        PanelHeaderButton(symbol: "plus", tint: HopeStyle.blue, help: "Add to the plan (⌥⌘N)") {
+                            addAnchor = anchor
                         }
-                        .buttonStyle(.borderless)
-                        .help("Add to the plan (⌥⌘N)")
-                        .popover(isPresented: addShown(.sidebar), arrowEdge: .bottom) { addPopover }
+                        .popover(isPresented: addShown(anchor), arrowEdge: .bottom) { addPopover }
                     }
                 }
-                .padding(.leading, ShellMetrics.rowLeading)
-                .padding(.trailing, 12)
-                .padding(.vertical, 4)
+                .padding(.leading, 12)
+                .padding(.trailing, 8)
+                .padding(.top, 8)
+                .padding(.bottom, 6)
+                planPill(plan)
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 6)
                 RunOrderList(
                     model: model, controls: controls, serviceID: planID, render: render,
                     currentItem: RunOrderCurrentItem(Bindable(selection).itemID),
@@ -966,10 +1016,10 @@ struct PlanShell: View {
                 .equatable()
             }
         } else {
-            HopeEmptyState(title: "No Plan", symbol: "list.bullet.rectangle.portrait",
-                           message: "Choose a plan above, or make a new one.") {
+            HopeEmptyState(title: "No Playlist Open", symbol: "list.bullet.rectangle.portrait",
+                           message: "Choose a playlist above, or make a new one.") {
                 if !runOnly {
-                    Button("New Plan", systemImage: "plus") { creatingPlan = true }
+                    Button("New Playlist", systemImage: "plus") { creatingPlan = true }
                         .buttonStyle(.glassProminent)
                         .tint(HopeStyle.blue)
                 }
@@ -1164,8 +1214,37 @@ struct PlanShell: View {
             let fold = mode != .edit || selectedRefID != nil
             let hidden = columns == .detailOnly
             guard fold != hidden else { return }
-            NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil)
+            toggleSidebar()
         }
+    }
+
+    /// Shows or folds the split view's sidebar in one step. Its own toggle
+    /// slides it, and that slide puts every list in the window in AppKit's
+    /// live resize. A list taken out meanwhile (the plan panel's, on the way
+    /// to Edit) lays its rows out once more as it goes, on a view graph
+    /// that's already gone, and SwiftUI ends the app.
+    private func toggleSidebar() {
+        let window = NSApp.keyWindow ?? NSApp.mainWindow
+        guard let split = window?.contentView.flatMap(Self.splitController(in:)),
+              let sidebar = split.splitViewItems.first(where: { $0.behavior == .sidebar }) else {
+            NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil)
+            return
+        }
+        sidebar.isCollapsed.toggle()
+    }
+
+    /// The controller of the window's split view, found from the views: the
+    /// window itself answers `toggleSidebar`, so asking the responder chain
+    /// for it never returns the controller.
+    private static func splitController(in view: NSView) -> NSSplitViewController? {
+        if let split = view as? NSSplitView, let controller = split.delegate as? NSSplitViewController,
+           controller.splitViewItems.contains(where: { $0.behavior == .sidebar }) {
+            return controller
+        }
+        for child in view.subviews {
+            if let found = splitController(in: child) { return found }
+        }
+        return nil
     }
 
     /// The plan item chosen, else the library item chosen.
@@ -1214,7 +1293,7 @@ struct PlanShell: View {
             return TopBarToggle(
                 title: "Sidebar", systemImage: "sidebar.left", on: columns != .detailOnly,
                 help: "Show or hide the plans and the library"
-            ) { NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil) }
+            ) { toggleSidebar() }
         }
         guard panelsShown else { return nil }
         let pinned = planBox.isPinned

@@ -360,24 +360,24 @@ final class KeyInController {
     private func fireHotKey(letter: String) -> Bool {
         let targets = model.groupPalette.hotKeyTargets
         guard let names = targets[letter] else { return false }
-        guard let live = controls.state.liveSlide, let presentation = live.presentation
+        guard let (presentation, arrangementId) = controls.liveDeck
         else {
             DiagnosticsStore.shared.note("key.in.skipped", detail: "hotkey \(letter) nothing live")
             return false
         }
         guard let start = SlideSceneBuilder.hotKeyJumpStart(
-            for: presentation, arrangementId: live.arrangementId,
+            for: presentation, arrangementId: arrangementId,
             matching: names, liveIndex: controls.liveOccurrence
         ) else {
             DiagnosticsStore.shared.note("key.in.skipped", detail: "hotkey \(letter) no block")
             return false
         }
         let slides = SlideSceneBuilder.arrangedSlides(
-            for: presentation, arrangementId: live.arrangementId)
+            for: presentation, arrangementId: arrangementId)
         guard slides.indices.contains(start) else { return false }
         DiagnosticsStore.shared.note("key.in", detail: "hotkey \(letter) → \(start)")
         controls.fire(
-            slide: slides[start], in: presentation, arrangementId: live.arrangementId,
+            slide: slides[start], in: presentation, arrangementId: arrangementId,
             contextID: controls.liveContextID, occurrence: start
         )
         controls.noteKeyboardFire()
@@ -409,13 +409,13 @@ final class KeyInController {
     private func commitGoTo() {
         defer { cancelGoTo() }
         guard let number = Int(goToBuffer), number >= 1 else { return }
-        guard let live = controls.state.liveSlide, let presentation = live.presentation
+        guard let (presentation, arrangementId) = controls.liveDeck
         else {
             DiagnosticsStore.shared.note("key.in.skipped", detail: "goto \(goToBuffer) nothing live")
             return
         }
         let slides = SlideSceneBuilder.arrangedSlides(
-            for: presentation, arrangementId: live.arrangementId)
+            for: presentation, arrangementId: arrangementId)
         let index = number - 1
         guard slides.indices.contains(index) else {
             DiagnosticsStore.shared.note("key.in.skipped", detail: "goto \(number) out of range")
@@ -423,7 +423,7 @@ final class KeyInController {
         }
         DiagnosticsStore.shared.note("key.in", detail: "goto \(number)")
         controls.fire(
-            slide: slides[index], in: presentation, arrangementId: live.arrangementId,
+            slide: slides[index], in: presentation, arrangementId: arrangementId,
             contextID: controls.liveContextID, occurrence: index
         )
         controls.noteKeyboardFire()

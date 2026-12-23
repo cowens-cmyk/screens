@@ -501,16 +501,16 @@ final class AppAPIBridge: LocalAPIBridge {
         }
 
         if let contextID = controls.liveContextID, let occurrence = controls.liveOccurrence,
-           let live = controls.state.liveSlide, let presentation = live.presentation {
+           let (presentation, arrangementId) = controls.liveDeck {
             let slides = SlideSceneBuilder.arrangedSlides(
-                for: presentation, arrangementId: live.arrangementId
+                for: presentation, arrangementId: arrangementId
             )
             let next = occurrence + steps
             guard slides.indices.contains(next) else {
                 throw APIError.badRequest("Already at the \(steps > 0 ? "end" : "start").")
             }
             controls.fire(
-                slide: slides[next], in: presentation, arrangementId: live.arrangementId,
+                slide: slides[next], in: presentation, arrangementId: arrangementId,
                 contextID: contextID, occurrence: next
             )
             return

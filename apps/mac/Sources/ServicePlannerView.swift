@@ -413,6 +413,11 @@ struct RunOrderList: View, Equatable {
     }
 
     private func insertPayload(_ payload: String, beforeItemID: String?) {
+        // Several tiles from the media bin, as one change.
+        if let ids = MediaDrag.group(in: payload) {
+            model.addServiceItems(serviceID, refIDs: ids, beforeItemID: beforeItemID)
+            return
+        }
         // A Prism cue goes on an item, not between them.
         guard PrismScenes.draggedSceneID(payload) == nil else { return }
         let added: ServiceItem? = if !payload.hasPrefix("svc::"), let ref = model.indexEntry(payload),

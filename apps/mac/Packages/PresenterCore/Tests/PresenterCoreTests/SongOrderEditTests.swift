@@ -42,6 +42,38 @@ struct SongOrderEditTests {
         #expect(SongOrderEdit.baseOrder(of: song) == ["v", "c", "v"])
     }
 
+    private func song(_ sectionPerSlide: [String?]) -> Presentation {
+        var song = Presentation(id: "s", name: "S", presentationKind: .song, themeId: "", slides: [])
+        song.sections = [PresentationSection(id: "v", name: "Verse 1"), PresentationSection(id: "c", name: "Chorus")]
+        song.slides = sectionPerSlide.enumerated().map { index, section in
+            var slide = Slide(id: "\(index)", name: "", objects: [])
+            slide.sectionId = section
+            return slide
+        }
+        return song
+    }
+
+    @Test func aPlainOrderIsChangedOnlyWhenNoSlideWouldBeLost() {
+        #expect(SongOrderEdit.editableBaseOrder(of: song(["v", "v", "c"])) == ["v", "c"])
+        #expect(SongOrderEdit.editableBaseOrder(of: song(["v", "c", "v"])) == nil, "the verse would play twice over")
+        #expect(SongOrderEdit.editableBaseOrder(of: song([nil, "v", "c"])) == nil, "the loose slide would go")
+        #expect(SongOrderEdit.editableBaseOrder(of: song(["v", "gone"])) == nil, "its section was deleted")
+        #expect(SongOrderEdit.editableBaseOrder(of: song([])) == nil)
+    }
+
+    @Test func theFirstChangeLeavesShepherdsOrderAlone() throws {
+        var song = song(["v", "c"])
+        let first = try #require(SongOrderEdit.firstChange(to: ["c"], in: song, id: "n"))
+        #expect(first.name == "Default" && first.id == "n" && first.sectionIds == ["c"])
+
+        var shepherds = Arrangement(id: "shepherd-a1", name: "Chris Tomlin", sectionIds: ["v", "c", "c"])
+        shepherds.shepherdArrangementId = "a1"
+        song.arrangements = [shepherds]
+        let beside = try #require(SongOrderEdit.firstChange(to: ["c", "v"], in: song, id: "n"))
+        #expect(beside.name == "Default Copy" && beside.sectionIds == ["c", "v"])
+        #expect(beside.shepherdArrangementId == nil)
+    }
+
     @Test func duplicatingABlockSingsItAgainRightAfter() {
         #expect(SongOrderEdit.duplicating(at: 1, in: order) == ["v1", "c", "c", "v2", "c", "b"])
         #expect(SongOrderEdit.duplicating(at: 9, in: order) == order)

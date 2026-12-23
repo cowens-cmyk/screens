@@ -23,9 +23,7 @@ extension AppModel {
     /// worship background, as a drop on the category would make it.
     func moveToPack(_ entries: [LibraryIndex.Entry], pack: String?, in category: MediaLibraryCategory = .worshipBackgrounds) {
         let folder = BackgroundPacks.folder(forPack: pack, in: category)
-        file(entries.filter { $0.kind == .media && $0.subkind != folder }.compactMap {
-            refile($0, folder: folder, area: area($0.kind, $0.id))
-        })
+        moveToFolder(entries.filter { $0.kind == .media }, folder: folder)
     }
 
     /// Renames a pack by refiling each background in it. Given the name of

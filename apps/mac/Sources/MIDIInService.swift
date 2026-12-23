@@ -339,13 +339,13 @@ final class MIDIInController {
                 )
                 return
             }
-            guard let live = controls.state.liveSlide, let presentation = live.presentation
+            guard let (presentation, arrangementId) = controls.liveDeck
             else { return miss(command, "nothing live or selected") }
             let slides = SlideSceneBuilder.arrangedSlides(
-                for: presentation, arrangementId: live.arrangementId)
+                for: presentation, arrangementId: arrangementId)
             guard slides.indices.contains(index) else { return miss(command, "index \(index)") }
             controls.fire(
-                slide: slides[index], in: presentation, arrangementId: live.arrangementId,
+                slide: slides[index], in: presentation, arrangementId: arrangementId,
                 contextID: controls.liveContextID, occurrence: index
             )
         case .selectMediaPlaylist:
