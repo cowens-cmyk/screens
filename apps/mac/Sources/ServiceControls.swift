@@ -57,6 +57,8 @@ final class ServiceControls {
             self?.presentationFillDidLand(id)
         }
 
+        watchLiveOrder()
+
         ShowScreens.ensure(render: render)
         ShowSetup.shared.onSideTVsChange = { [weak self] in self?.apply() }
         NDIScreenOutputs.shared.restore(render: render)
@@ -120,6 +122,60 @@ final class ServiceControls {
 
     private(set) var liveContextID: String?
     private(set) var liveOccurrence: Int?
+
+    /// The order the live deck plays in now: the one it went up with, until
+    /// its plan item is given another.
+    @ObservationIgnored private var liveArrangementID: String?
+    /// The slides `liveOccurrence` counts along, by id.
+    @ObservationIgnored private var liveOrder: [String] = []
+
+    /// The deck on the screens as it is now, with the order it plays in, for
+    /// whatever moves along it. `state.liveSlide` keeps both as they were
+    /// when the slide went up.
+    var liveDeck: (presentation: Presentation, arrangementId: String?)? {
+        guard let held = state.liveSlide?.presentation else { return nil }
+        return (appModel.presentation(held.id) ?? held, liveArrangementID)
+    }
+
+    /// A deck's order was changed on a grid with no plan behind it.
+    func liveOrderChosen(_ arrangementID: String?, contextID: String) {
+        guard liveContextID == contextID else { return }
+        liveArrangementID = arrangementID
+        followLiveOrder()
+    }
+
+    /// Keeps the live place on its slide when the order around it changes
+    /// (a section taken out, moved or sung again, a slide added, an undo,
+    /// another Mac's edit), wherever the change was made. Without it the
+    /// next press skipped slides or went back over some.
+    private func followLiveOrder(in fresh: Presentation? = nil) {
+        guard let contextID = liveContextID, let occurrence = liveOccurrence,
+              let live = state.liveSlide, let id = live.presentation?.id,
+              let deck = fresh ?? appModel.heldPresentation(id) else { return }
+        if let serviceID = appModel.currentServiceID,
+           let item = (try? appModel.service(serviceID))?.items.first(where: { $0.id == contextID }),
+           item.refId == id {
+            liveArrangementID = item.arrangementId
+        }
+        let order = SlideSceneBuilder.arrangedSlides(for: deck, arrangementId: liveArrangementID).map(\.id)
+        guard order != liveOrder else { return }
+        let followed = LiveOccurrence.follow(slideID: live.slide.id, from: occurrence, in: liveOrder, to: order)
+        liveOrder = order
+        if let followed { setLivePlace(contextID, followed) }
+        refreshNextSlide()
+    }
+
+    private func watchLiveOrder() {
+        withObservationTracking { [appModel] in
+            _ = appModel.version(of: .presentation)
+            _ = appModel.version(of: .service)
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.watchLiveOrder()
+                self?.followLiveOrder()
+            }
+        }
+    }
 
     /// Moves the live place, writing each half only when it changes: a
     /// write of the same value still re-runs every view that reads it, and
@@ -349,6 +405,8 @@ final class ServiceControls {
             render.nextLiveTransitions[layer] = transition
         }
         setLivePlace(contextID, occurrence)
+        liveArrangementID = arrangementId
+        liveOrder = SlideSceneBuilder.arrangedSlides(for: presentation, arrangementId: arrangementId).map(\.id)
 
         serviceTracking?.noteItemFired(serviceItemID: contextID)
         refreshNextSlide()
@@ -913,7 +971,7 @@ final class ServiceControls {
         // Mac) no longer comes round in the loop, and one added does.
         let presentation = appModel.presentation(held.id) ?? held
         let slides = SlideSceneBuilder.arrangedSlides(
-            for: presentation, arrangementId: live.arrangementId
+            for: presentation, arrangementId: liveArrangementID
         )
         let ids = slides.map(\.id)
         if presentation != held, !ids.contains(slideID), let gone = liveOccurrence {
@@ -922,7 +980,7 @@ final class ServiceControls {
             let loops = effectiveAdvance(slide: live.slide, presentation: held)?.loopToStart ?? false
             let next = gone < slides.count ? gone : (loops && !slides.isEmpty ? 0 : nil)
             if let next {
-                fire(slide: slides[next], in: presentation, arrangementId: live.arrangementId,
+                fire(slide: slides[next], in: presentation, arrangementId: liveArrangementID,
                      contextID: liveContextID, occurrence: next, autoAdvanced: true)
                 return
             }
@@ -938,7 +996,7 @@ final class ServiceControls {
                 slide: live.slide, presentation: presentation)?.loopToStart ?? false
         ), slides.indices.contains(next) {
             fire(
-                slide: slides[next], in: presentation, arrangementId: live.arrangementId,
+                slide: slides[next], in: presentation, arrangementId: liveArrangementID,
                 contextID: liveContextID, occurrence: next, autoAdvanced: true
             )
             return
@@ -2297,15 +2355,7 @@ final class ServiceControls {
 
     private func presentationEdited(_ id: String, fresh: Presentation?) {
         if let fresh {
-            // The loop counts on from the live slide's place, so that place
-            // follows the slide when others are added or taken out ahead of
-            // it; otherwise the next advance would skip one or repeat one.
-            if let live = state.liveSlide, live.presentation?.id == id, let occurrence = liveOccurrence {
-                let ids = SlideSceneBuilder.arrangedSlides(for: fresh, arrangementId: live.arrangementId).map(\.id)
-                if let followed = LiveOccurrence.follow(slideID: live.slide.id, from: occurrence, in: ids) {
-                    setLivePlace(liveContextID, followed)
-                }
-            }
+            if state.liveSlide?.presentation?.id == id { followLiveOrder(in: fresh) }
             state.presentationEdited(fresh)
         }
         refreshNextSlide()
@@ -2428,10 +2478,8 @@ final class ServiceControls {
             return context
         }
 
-        guard let live = state.liveSlide, let presentation = live.presentation else { return context }
-        let slides = SlideSceneBuilder.arrangedSlides(
-            for: presentation, arrangementId: live.arrangementId
-        )
+        guard let (presentation, arrangementId) = liveDeck else { return context }
+        let slides = SlideSceneBuilder.arrangedSlides(for: presentation, arrangementId: arrangementId)
         if slides.indices.contains(occurrence) {
             context.slidePosition = ConfidenceInfo.SlidePosition(
                 index: occurrence + 1, total: slides.count

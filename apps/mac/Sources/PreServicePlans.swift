@@ -120,24 +120,27 @@ extension AppModel {
             let needsSections = isSunday && PlanSkeletons.sundaySections(plan) != nil
             guard preService != nil || countdown != nil || needsStanding || needsShared || needsStudents || needsSections
             else { continue }
-            updateService(plan.id) { service in
-                if let preService { PreServiceSlides.apply(preService, to: &service) }
-                if let countdown { ServiceCountdown.apply(countdown, to: &service) }
-                if needsShared, let linked = SharedPlanItems.linking(service, to: links) {
-                    service = linked
+            // The app's own tidying isn't a step ⌘Z takes back.
+            moveUndo.whileRestoring {
+                updateService(plan.id) { service in
+                    if let preService { PreServiceSlides.apply(preService, to: &service) }
+                    if let countdown { ServiceCountdown.apply(countdown, to: &service) }
+                    if needsShared, let linked = SharedPlanItems.linking(service, to: links) {
+                        service = linked
+                    }
+                    // Worked out again on the plan as it stands now.
+                    if needsStanding, let standing, let updated = StandingItems.ensuring(
+                        service, transitionID: standing.transition, walkoutID: standing.walkout,
+                        messageItemID: standing.message) {
+                        service = updated
+                    }
+                    if needsStudents, let studentsLinks, let relinked = StudentsTransition.relinking(
+                        service, sundayID: studentsLinks.sunday, studentsID: studentsLinks.students) {
+                        service = relinked
+                    }
+                    // Last, so the countdown and Transition are where they go.
+                    if isSunday, let sectioned = PlanSkeletons.sundaySections(service) { service = sectioned }
                 }
-                // Worked out again on the plan as it stands now.
-                if needsStanding, let standing, let updated = StandingItems.ensuring(
-                    service, transitionID: standing.transition, walkoutID: standing.walkout,
-                    messageItemID: standing.message) {
-                    service = updated
-                }
-                if needsStudents, let studentsLinks, let relinked = StudentsTransition.relinking(
-                    service, sundayID: studentsLinks.sunday, studentsID: studentsLinks.students) {
-                    service = relinked
-                }
-                // Last, so the countdown and Transition are where they go.
-                if isSunday, let sectioned = PlanSkeletons.sundaySections(service) { service = sectioned }
             }
         }
         pickCountdownVideos(for: upcoming.map(\.id))

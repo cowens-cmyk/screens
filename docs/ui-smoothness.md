@@ -139,6 +139,16 @@ its selection moves).
 
 The media bin keeps its hovered and previewing tile in `MediaBinHover`, read
 by the tiles: as `@State` on the bin each pointer move re-sorted the library.
+Its selection is in `MediaBinSelector` for the same reason. A tile reads what
+a drag of it carries in its body, because SwiftUI keeps the first drag's
+payload until the body runs again.
+
+**Edit's sidebar opens and folds in one step.** `toggleSidebar`'s slide puts
+every table in the window in AppKit's live resize. A `List` removed meanwhile
+(the plan panel's, on the way to Edit) builds its rows once more as it leaves,
+on a view graph that's gone, and SwiftUI ends the app. `PlanShell` sets
+`isCollapsed` on the split view item instead. The window answers
+`toggleSidebar` itself, so the controller is found from the split view.
 
 `RunOrderList` and `MediaLibraryView` tick the body meter (`perf.mark`,
 `perf.bodyStorm`).

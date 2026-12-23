@@ -77,6 +77,20 @@ over the grid it came from stays where it is.
 Run-Only can open packs and browse them; nothing in a pack drags, imports,
 renames or deletes there.
 
+### Selecting several
+
+`MediaBinSelection` (PresenterCore, tested) holds which tiles are selected and
+what a click, a ⌘-click, a ⇧-click and ⌘A do to it, as in the Finder.
+`MediaBinSelector` (app) shares it with the tiles, so a click redraws the
+tiles it changes and not the bin. What's no longer shown leaves the
+selection, so Delete never reaches a tile nobody can see.
+
+Dragging, right-clicking or trashing a selected tile acts on the whole
+selection; any other tile acts alone. A drag carries the ids in the order
+shown (`MediaDrag`), and each drop is one change, so one ⌘Z takes it back.
+`MediaDrag.most` (100) caps a drag and Add to Plan: a plan given the whole
+library froze the app. Run-Only selects nothing.
+
 ## Background or foreground
 
 `MediaItem.classification` decides the layer a picture or video goes up on

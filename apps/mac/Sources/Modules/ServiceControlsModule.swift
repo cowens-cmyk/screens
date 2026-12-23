@@ -39,6 +39,16 @@ extension View {
             self
         }
     }
+
+    /// With a preview of its own.
+    @ViewBuilder
+    func draggablePayload(_ payload: String?, @ViewBuilder preview: () -> some View) -> some View {
+        if let payload {
+            draggable(payload, preview: preview)
+        } else {
+            self
+        }
+    }
 }
 
 extension EnvironmentValues {

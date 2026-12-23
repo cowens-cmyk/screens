@@ -69,6 +69,33 @@ public enum SongOrderEdit {
         return out
     }
 
+    /// The order to start from when a song playing its plain slide order is
+    /// changed: `baseOrder`, only when playing it back gives exactly the
+    /// same slides in the same places. A song with slides in no section, or
+    /// with one section's slides in two places, would lose or repeat slides
+    /// on the way, so it has none.
+    public static func editableBaseOrder(of presentation: Presentation) -> [String]? {
+        let order = baseOrder(of: presentation)
+        guard !order.isEmpty else { return nil }
+        let bySection = Dictionary(grouping: presentation.slides, by: \.sectionId)
+        let played = order.flatMap { bySection[$0] ?? [] }.map(\.id)
+        return played == presentation.slides.map(\.id) ? order : nil
+    }
+
+    /// The arrangement made as the plain slide order is first changed: the
+    /// song's "Default" when it has none yet, else a new one beside them, so
+    /// Shepherd's own order stays as it is.
+    public static func firstChange(
+        to order: [String], in presentation: Presentation, id: String = UUID().uuidString
+    ) -> Arrangement? {
+        guard presentation.arrangements?.isEmpty == false else {
+            return Arrangement(id: id, name: "Default", sectionIds: order)
+        }
+        guard var made = duplicate(nil, of: presentation, id: id) else { return nil }
+        made.sectionIds = order
+        return made
+    }
+
     /// Drag payloads: a section from the palette, or a block of the order.
     public static func sectionPayload(_ sectionID: String) -> String { "songorder.section::\(sectionID)" }
     public static func blockPayload(_ index: Int) -> String { "songorder.block::\(index)" }

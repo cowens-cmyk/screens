@@ -485,7 +485,7 @@ struct SlideEditorView: View {
                         mediaID: payload, onSection: section.id)
                 },
                 performFiles: { _, _ in },
-                rejectPrefixes: ["mxueditslide::", "mxuslide::", "mxuobj::"]
+                rejectPrefixes: ["mxueditslide::", "mxuslide::", "mxuobj::", MediaDrag.prefix]
             )
         )
         .overlay {
@@ -529,7 +529,12 @@ struct SlideEditorView: View {
             return
         }
 
-        _ = model.insertMediaSlide(mediaID: payload, beforeSlideID: insertionSlideID(rows, index: index))
+        let before = insertionSlideID(rows, index: index)
+        if let ids = MediaDrag.group(in: payload) {
+            _ = model.insertMediaSlides(mediaIDs: ids, beforeSlideID: before)
+            return
+        }
+        _ = model.insertMediaSlide(mediaID: payload, beforeSlideID: before)
     }
 
     /// The slide new slides go before for a place between the list's rows;
@@ -604,6 +609,9 @@ struct SlideEditorView: View {
             }
         }
 
+        if let ids = MediaDrag.group(in: payload) {
+            return model.insertMediaSlides(mediaIDs: ids, beforeSlideID: slide.id)
+        }
         if insertZone {
             return model.insertMediaSlide(mediaID: payload, beforeSlideID: slide.id)
         }
@@ -1535,6 +1543,16 @@ struct SlideEditorView: View {
                         },
                         setTargeted: { canvasDropTargeted = $0 },
                         performText: { payload, point in
+                            if let ids = MediaDrag.group(in: payload) {
+                                // Stepped, so none hides the one before it.
+                                var placed = false
+                                for (step, id) in ids.enumerated() {
+                                    let offset = CGFloat(step) * 32
+                                    let spot = CGPoint(x: point.x + offset, y: point.y + offset)
+                                    if model.dropMediaObject(mediaID: id, at: spot) { placed = true }
+                                }
+                                return placed
+                            }
                             guard !payload.contains("::") else { return false }
                             return model.dropMediaObject(mediaID: payload, at: point)
                         },
@@ -1596,8 +1614,8 @@ extension SlideEditorView {
                 camera: { model.addSlide($0) }
             ),
             dropText: { payload in
-                guard !runOnly, !payload.contains("::") else { return false }
-                return addMediaSlides(model, [payload])
+                guard !runOnly, MediaDrag.isGroup(payload) || !payload.contains("::") else { return false }
+                return addMediaSlides(model, MediaDrag.ids(in: payload))
             },
             dropFiles: { urls in
                 guard !runOnly else { return }
