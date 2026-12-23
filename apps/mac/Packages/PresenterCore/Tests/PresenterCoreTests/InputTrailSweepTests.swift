@@ -200,6 +200,25 @@ import Testing
         #expect(!grid.contains("@State private var builtRows"), "a set in the grid's state re-ran every built tile")
     }
 
+    /// A scroll starting or stopping changes nothing in the page's views.
+    /// Turning the page's hit-testing off and on through SwiftUI made it
+    /// draw every text on the page again each frame until the scroll
+    /// stopped (scripts/perf/flickscroll.sh): an AppKit view over the page
+    /// answers for it instead.
+    @Test func aScrollStartingRedrawsNothingOnThePage() throws {
+        let page = try page()
+        #expect(page.contains(".overlay { PageScrollShield() }"))
+        #expect(page.contains("PageScrolling.shared.active ? super.hitTest(point) : nil"))
+        #expect(!page.contains("allowsHitTesting(!PageScrolling"))
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/InputTrailRecorder.swift")
+        let trail = try String(contentsOf: url, encoding: .utf8)
+        #expect(trail.contains("final class PageScrolling"))
+        #expect(!trail.contains("@Observable final class PageScrolling"), "no view re-runs as a scroll starts or stops")
+    }
+
     /// `@AppStorage` re-runs its view on any UserDefaults write, whatever
     /// the key; `@HotDefault` only for its own. No view holds an
     /// `@AppStorage`.

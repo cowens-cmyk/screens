@@ -5,6 +5,8 @@
 #   scripts/perf/library.sh <staged label>
 # MXU_PERF_BIG=1 builds library-<key>-big: the present plan's decks at Nov 22's
 # sizes (make-library.py --big), for volunteer.sh with the same variable.
+# MXU_PERF_SONGS=1 with it gives the songs sections, and so the row of
+# order pills under each title; build that one in an MXU_PERF_DIR of its own.
 set -u
 LABEL=$1
 HERE=${0:A:h}
@@ -31,7 +33,7 @@ for _ in {1..600}; do
   curl -sf -o /dev/null -H "Authorization: Bearer $SECRET" "http://127.0.0.1:$PORT/v1/documents/presentations" && break
   sleep 0.2
 done
-python3 "$HERE/make-library.py" build --port $PORT --token "$SECRET" --fixtures "$HERE/fixtures" ${MXU_PERF_BIG:+--big} || { kill $PID; exit 1 }
+python3 "$HERE/make-library.py" build --port $PORT --token "$SECRET" --fixtures "$HERE/fixtures" ${MXU_PERF_BIG:+--big} ${MXU_PERF_SONGS:+--songs} || { kill $PID; exit 1 }
 sleep 3
 kill -TERM $PID; sleep 3; kill -KILL $PID 2>/dev/null
 defaults delete $DOMAIN >/dev/null 2>&1

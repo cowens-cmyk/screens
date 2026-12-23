@@ -568,19 +568,20 @@ final class PresentCardFrames {
 
 /// Whether the operator is scrolling the plan page: from the first wheel
 /// event over it until `rest` after the last (momentum included). While it
-/// is, the page's content answers no hit-tests (PageScrollHitGate). On the
+/// is, the page's content answers no hit-tests (PageScrollShield). On the
 /// booth a fast scroll's main thread was 40% hit-testing: AppKit and SwiftUI
 /// asked, several times a frame, what was under the still pointer as the
 /// page moved under it (to route each wheel event, for hover and for the
 /// cursor), and each built tile, with its hover and its drag source (an
 /// AppKit view of its own), answered. Nothing on the page needs the pointer
-/// while it scrolls; a click ends it at once.
-@MainActor @Observable final class PageScrolling {
+/// while it scrolls; a click ends it at once. Not observed: a view that
+/// changed with it would be drawn again as each flick starts and stops.
+@MainActor final class PageScrolling {
     static let shared = PageScrolling()
 
     private(set) var active = false
-    @ObservationIgnored private var lastWheel: TimeInterval = 0
-    @ObservationIgnored private var checking = false
+    private var lastWheel: TimeInterval = 0
+    private var checking = false
     static let rest: TimeInterval = 0.12
 
     func wheel() {

@@ -427,6 +427,49 @@ down the whole page and back at ~3600 pt/s, plan picks.
   picture rows are out of hit-testing for good, and the whole page while
   the operator scrolls (`PageScrolling`, until 0.12 s after the last wheel
   event; a click ends it).
+- **An AppKit view does that, not SwiftUI** (`PageScrollShield`, over the
+  page: it takes the hit-test while the page scrolls, is not there
+  otherwise, and wheel events pass up from it to the scroll view). The gate
+  was `allowsHitTesting(!active)` on the page. Flipping it as each flick
+  started changed every view on the page, and until the flick ended every
+  text and symbol already on it was drawn again each frame: ~49,000 layer
+  draws in ten flicks, ~100 of them new. `PageScrolling` is not observed, so
+  a flick starting or stopping re-runs no view.
+  `scripts/perf/flickscroll.sh <label>` measures it: flicks of about a
+  screen with short pauses, as an operator looks for a slide, which one long
+  wheel run does not show (`MXU_PERF_FLICKS=10 MXU_PERF_STILL=2` for a
+  one-minute run). Big plan, booth layout, two rounds each, old and new
+  taking turns, the full run against 0.45.69:
+
+  | | 0.45.69 | with the shield |
+  |---|---|---|
+  | main thread, down / up | 62-66% / 63% | 36% / 36% |
+  | stretches over 33 ms, down / up | 102-105 / 80-90 | 16-21 / 15-18 |
+  | frames over 50 ms, down / up | 44-69 / 46-61 | 4-6 / 4-9 |
+  | longest busy stretch, down / up | 495-612 / 604-638 ms | 67-88 / 96-110 ms |
+
+  (Stretches are the analyzer's, work with no idle in it; frames are single
+  layer commits in the trace.) `longscroll.sh` the same way: down 74% to
+  42%, up 73-74% to 42-48%, longest stretch 753-1043 to 110-142 ms down and
+  465-928 to 161-340 ms up; fires and plan picks the same.
+- **Scrolling right after a launch gains less.** The one-minute run starts
+  2 s after the page opens instead of 15 s, probably before most pictures
+  are drawn (not traced further): against 0.45.68, 82-84% to 60-63% busy, frames
+  over 50 ms 41-49 to 8-12, longest stretch 577-939 to 195-447 ms, but
+  stretches over 33 ms did not drop (36-49 to 45-51). What is left is spread
+  over SwiftUI's updates, layout and hit-testing with no one large part; the
+  longest stretches are rows being built once a flick stops.
+- **With song sections** (order pills under each title; a library built with
+  `MXU_PERF_SONGS=1`), the one-minute run, two rounds each, down / up:
+  0.45.68 79% / 77-78% busy, 0.45.69 86-87% / 88-89%, 0.45.69 with the
+  shield 50% / 49%; frames over 50 ms 35-36 / 37-40, 56 / 48-61, 7-10 /
+  8-11; longest stretch 618-740 / 590-676, 804-1275 / 921-946, 146 /
+  160-196 ms. So 0.45.69 made this scroll heavier on its own (which of its
+  changes was not traced), and the shield more than wins it back.
+- **Looked at and not the cause** of the stop-and-go lag, each switched off
+  in a trial build (one run each): the stuck header with its glass and
+  springs (down 18.4 to 17.0 s of work, up 18.0 to 17.7) and the plan
+  list's selection following the scroll (7.7 to 7.3 s, 8.0 to 7.6).
 - **Tried and not kept:** every row built ahead while still, none let go,
   far rows out of hit-testing. SwiftUI then updated all ~990 tiles' display
   items each scroll frame: 85-92% busy and frames of 0.5-3 s. The page has

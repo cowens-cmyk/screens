@@ -227,7 +227,7 @@ struct ServiceContinuousPage: View, Equatable {
                             }
 
                             // No hit-testing while the operator scrolls.
-                            .modifier(PageScrollHitGate())
+                            .overlay { PageScrollShield() }
                             .padding(.horizontal, Self.pageMargin)
                             .padding(.bottom, 12)
 
@@ -2637,11 +2637,22 @@ private struct StickySection<Content: View, Header: View>: View {
 }
 
 
-/// Leaves the page's items out of hit-testing while the operator scrolls
-/// (PageScrolling). Read in a modifier of its own, so a scroll starting or
-/// stopping re-runs this and nothing on the page.
-private struct PageScrollHitGate: ViewModifier {
-    func body(content: Content) -> some View {
-        content.allowsHitTesting(!PageScrolling.shared.active)
+/// Takes the pointer in place of the page's items while the operator
+/// scrolls (PageScrolling): on top of them, it answers a hit-test first, and
+/// the wheel goes on from it to the scroll view. At rest it is not there. An
+/// `allowsHitTesting` that turned off and on instead drew every slide's text
+/// and badges on the page again as each flick started and stopped.
+private struct PageScrollShield: NSViewRepresentable {
+    func makeNSView(context: Context) -> PageScrollShieldView { PageScrollShieldView() }
+    func updateNSView(_ nsView: PageScrollShieldView, context: Context) {}
+}
+
+private final class PageScrollShieldView: NSView {
+    // As tall as the page, and nothing to draw: no backing store.
+    override var wantsUpdateLayer: Bool { true }
+    override func updateLayer() {}
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        PageScrolling.shared.active ? super.hitTest(point) : nil
     }
 }
