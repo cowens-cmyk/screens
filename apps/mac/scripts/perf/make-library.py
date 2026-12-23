@@ -78,7 +78,21 @@ def grown(deck, size):
     deck["slides"] = out
     return deck
 
-def build(port, token, fixtures, count, big=False):
+def song(deck):
+    """Its slides in sections of four, as a song's words are: the plan page
+    then shows its order as a row of pills under the title."""
+    names = ["Verse 1", "Chorus", "Verse 2", "Chorus 2", "Bridge", "Tag",
+             "Verse 3", "Chorus 3", "Vamp", "Ending", "Outro"]
+    sections = []
+    for number, slide in enumerate(deck["slides"]):
+        if number % 4 == 0:
+            name = names[len(sections) % len(names)]
+            sections.append({"id": f"{deck['id']}.section{len(sections)}", "name": name})
+        slide["sectionId"] = sections[-1]["id"]
+    deck["sections"] = sections
+    return deck
+
+def build(port, token, fixtures, count, big=False, songs=False):
     with open(os.path.join(fixtures, "bulk-deck.json")) as handle:
         bulk = json.load(handle)
     with open(os.path.join(fixtures, "path-text-deck.json")) as handle:
@@ -91,6 +105,8 @@ def build(port, token, fixtures, count, big=False):
         deck["name"] = f"Bulk Deck {index:03d}"
         if big and index < len(BIG_SIZES):
             deck = grown(deck, BIG_SIZES[index])
+            if songs and 30 <= BIG_SIZES[index] <= 43:
+                deck = song(deck)
         request(port, token, "POST", "/v1/documents/presentations", deck)
     print(f"created {count + 1} decks")
 
@@ -105,11 +121,12 @@ def main(argv):
     building.add_argument("--fixtures", required=True)
     building.add_argument("--decks", type=int, default=300)
     building.add_argument("--big", action="store_true", help="give the present plan's decks Nov 22's sizes")
+    building.add_argument("--songs", action="store_true", help="with --big, give its songs sections")
     args = parser.parse_args(argv)
     if args.command == "mint":
         mint(args.path)
     else:
-        build(args.port, args.token, args.fixtures, args.decks, args.big)
+        build(args.port, args.token, args.fixtures, args.decks, args.big, args.songs)
     return 0
 
 if __name__ == "__main__":

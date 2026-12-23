@@ -438,21 +438,26 @@ down the whole page and back at ~3600 pt/s, plan picks.
   `scripts/perf/flickscroll.sh <label>` measures it: flicks of about a
   screen with short pauses, as an operator looks for a slide, which one long
   wheel run does not show (`MXU_PERF_FLICKS=10 MXU_PERF_STILL=2` for a
-  one-minute run). Big plan, booth layout, ten flicks each way, two rounds
-  each against 0.45.68, old and new taking turns:
+  one-minute run). Big plan, booth layout, two rounds each, old and new
+  taking turns, the full run against 0.45.69:
 
-  | | 0.45.68 | with the shield |
+  | | 0.45.69 | with the shield |
   |---|---|---|
-  | main thread, down | 82-83% | 61-63% |
-  | main thread, up | 82-84% | 60-61% |
-  | frames over 50 ms, down / up | 41-49 / 42-48 | 9-10 / 8-12 |
-  | longest busy stretch, down / up | 577-628 / 840-939 ms | 387-447 / 195-371 ms |
-  | just after the last flick | 414-444 ms of work | 23-41 ms |
+  | main thread, down / up | 62-66% / 63% | 36% / 36% |
+  | stretches over 33 ms, down / up | 102-105 / 80-90 | 16-21 / 15-18 |
+  | frames over 50 ms, down / up | 44-69 / 46-61 | 4-6 / 4-9 |
+  | longest busy stretch, down / up | 495-612 / 604-638 ms | 67-88 / 96-110 ms |
 
-  (Frames here are single layer commits in the trace. The analyzer's "over
-  33 ms" counts stretches with no idle between them, and that count did not
-  drop: 48-49 to 45-51 down, 36-41 to 45-47 up.) What is left is spread
-  over SwiftUI's updates, layout and hit-testing with no one large part. The
+  (Stretches are the analyzer's, work with no idle in it; frames are single
+  layer commits in the trace.) `longscroll.sh` the same way: down 74% to
+  42%, up 73-74% to 42-48%, longest stretch 753-1043 to 110-142 ms down and
+  465-928 to 161-340 ms up; fires and plan picks the same.
+- **Scrolling right after a launch gains less.** The one-minute run starts
+  2 s after the page opens instead of 15 s, probably before most pictures
+  are drawn (not traced further): against 0.45.68, 82-84% to 60-63% busy, frames
+  over 50 ms 41-49 to 8-12, longest stretch 577-939 to 195-447 ms, but
+  stretches over 33 ms did not drop (36-49 to 45-51). What is left is spread
+  over SwiftUI's updates, layout and hit-testing with no one large part; the
   longest stretches are rows being built once a flick stops.
 - **Looked at and not the cause** of the stop-and-go lag, each switched off
   in a trial build (one run each): the stuck header with its glass and
